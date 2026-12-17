@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
 import com.example.apiarymanager.R
 import com.example.apiarymanager.ui.theme.ApiaryManagerTheme
 import kotlinx.coroutines.launch
@@ -40,6 +42,10 @@ private enum class Section(val label: String, @param:DrawableRes val icon: Int) 
     Statistics("Статистика", R.drawable.ic_statistics),
 }
 
+/**
+ * Хранит выбранную вкладку и путь от пасеки до осмотра при пересоздании Activity.
+ * У вложенной формы осмотра и формы на отдельной вкладке независимые черновики.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ApiaryApp() {
@@ -99,7 +105,14 @@ internal fun ApiaryApp() {
                             selected = section == destination,
                             onClick = { section = destination },
                             icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                            label = { Text(destination.label, textAlign = TextAlign.Center) },
+                            label = {
+                                Text(
+                                    destination.label,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp),
+                                )
+                            },
                             alwaysShowLabel = true,
                         )
                     }
@@ -112,8 +125,12 @@ internal fun ApiaryApp() {
             when (section) {
                 Section.Apiaries -> when {
                     inspectionFromHive && hive != null -> InspectionScreen(hive.id, ::completeInspection)
-                    hive != null -> HiveScreen(hive, onInspect = { inspectionFromHive = true })
-                    apiary != null -> HivesScreen(apiary, onOpenHive = { hiveId = it })
+                    hive != null -> screenState.SaveableStateProvider("hive/${hive.id}") {
+                        HiveScreen(hive, onInspect = { inspectionFromHive = true })
+                    }
+                    apiary != null -> screenState.SaveableStateProvider("apiary/${apiary.id}") {
+                        HivesScreen(apiary, onOpenHive = { hiveId = it })
+                    }
                     else -> screenState.SaveableStateProvider("apiaries") {
                         ApiariesScreen(onOpenApiary = { apiaryId = it })
                     }
