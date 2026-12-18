@@ -22,3 +22,4 @@ signing.properties
 secrets.properties
 .env
 .env.*
+DEVELOPMENT.md
