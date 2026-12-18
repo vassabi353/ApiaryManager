@@ -11,7 +11,7 @@ sealed interface Record {
 }
 
 /** Данные ближайших работ с актуальными названиями из трёх таблиц. */
-data class Reminder(val id: Long, val day: Long, val title: String, val number: String, val apiary: String)
+data class Reminder(val id: Long, val day: Long, val title: String, val number: String, val apiary: String, val reminderMinutes: Int)
 
 @Entity
 data class Apiary(
@@ -132,3 +132,5 @@ data class Journal(
 
     fun label(hive: Hive) = "${hive.name} · ${apiaryById[hive.apiaryId]?.name.orEmpty()}"
 }
+
+data class SwarmRisk(val id: Long, val day: Long, val number: String, val apiary: String)

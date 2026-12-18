@@ -9,10 +9,18 @@ import kotlinx.coroutines.flow.map
 /** Связанные строки удаляются самой SQLite в рамках одной операции. */
 @Dao
 interface JournalDao {
+    @Query("""SELECT i.id, i.day, h.number, a.name AS apiary
+        FROM Inspection i JOIN Hive h ON h.id=i.hiveId JOIN Apiary a ON a.id=h.apiaryId
+        WHERE i.swarmSigns=1 AND i.day BETWEEN :today-13 AND :today
+        AND i.id=(SELECT id FROM Inspection WHERE hiveId=i.hiveId AND day<=:today
+                  ORDER BY day DESC, id DESC LIMIT 1)""")
+    suspend fun swarmRisks(today: Long): List<SwarmRisk>
+
     @Query("""
-        SELECT e.id, e.day, e.title, h.number, a.name AS apiary
+        SELECT e.id, e.day, e.title, h.number, a.name AS apiary, e.reminderMinutes
         FROM Event e JOIN Hive h ON h.id = e.hiveId JOIN Apiary a ON a.id = h.apiaryId
-        WHERE e.completed = 0 AND e.day >= :today ORDER BY e.day, e.id
+        WHERE e.completed = 0 AND e.day >= :today AND e.reminderMinutes IS NOT NULL
+        ORDER BY e.day, e.reminderMinutes, e.id
     """)
     suspend fun reminders(today: Long): List<Reminder>
 
@@ -62,7 +70,6 @@ abstract class JournalDatabase : RoomDatabase() {
 
     companion object {
         @Volatile private var instance: JournalDatabase? = null
-
 
         internal fun migrateReminders(context: Context) = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

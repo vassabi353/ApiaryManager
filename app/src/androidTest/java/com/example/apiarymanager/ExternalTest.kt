@@ -4,10 +4,14 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.apiarymanager.data.*
 import com.example.apiarymanager.reminders.ReminderSettings
 import com.example.apiarymanager.reminders.Reminders
+import com.example.apiarymanager.reminders.trigger
 import com.example.apiarymanager.ui.formatDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -35,6 +39,36 @@ class ExternalTest {
     }
 
     @Test
+    fun migrationKeepsPreviousReminderTimeForPendingEvents() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val reminders = Reminders(context)
+        val previous = reminders.settings()
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE Event (id INTEGER PRIMARY KEY, completed INTEGER NOT NULL)")
+                    db.execSQL("INSERT INTO Event VALUES (1, 0), (2, 1)")
+                }
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            }).build()
+        try {
+            reminders.configure(ReminderSettings(true, 485))
+            FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+                val db = helper.writableDatabase
+                JournalDatabase.migrateReminders(context).migrate(db)
+                db.query("SELECT reminderMinutes FROM Event ORDER BY id").use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(485, it.getInt(0))
+                    assertTrue(it.moveToNext())
+                    assertTrue(it.isNull(0))
+                }
+            }
+        } finally {
+            reminders.configure(previous)
+        }
+    }
+
+    @Test
     fun remindersFollowDateChangesCompletionAndCascadeDeletion() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -54,21 +88,45 @@ class ExternalTest {
             reminders.configure(options)
             dao.save(Hive(apiary.id, "1", "Рута", 12))
             val hive = dao.hives().single { it.apiaryId == apiary.id }
+            val summer = LocalDate.of(2030, 6, 8)
+            val zoneForSeason = ZoneId.systemDefault()
+            suspend fun checkSeason(date: LocalDate, prefix: String, expected: Boolean) {
+                val clock = Clock.fixed(date.atTime(12, 0).atZone(zoneForSeason).toInstant(), zoneForSeason)
+                reminders.refresh(clock = clock)
+                withTimeout(5000) {
+                    while (manager.activeNotifications.any { it.tag?.startsWith(prefix) == true } != expected) delay(50)
+                }
+            }
+            dao.save(Inspection(hive.id, summer.toEpochDay(), 7, "", swarmSigns = true))
+            checkSeason(summer, "swarm-", true)
+            dao.save(Inspection(hive.id, summer.plusDays(1).toEpochDay(), 7, "", swarmSigns = false))
+            checkSeason(summer.plusDays(1), "swarm-", false)
+            checkSeason(LocalDate.of(2030, 9, 1), "winter-", true)
+            reminders.configure(options.copy(winter = false))
+            checkSeason(LocalDate.of(2030, 9, 1), "winter-", false)
+            reminders.configure(options)
             val tomorrow = LocalDate.now().plusDays(1).toEpochDay()
-            dao.save(Event(hive.id, tomorrow, "Осмотр", false, ""))
+            dao.save(Event(hive.id, tomorrow, "Осмотр", false, "", reminderMinutes = 750))
             val event = dao.events().single { it.hiveId == hive.id }
             val zone = ZoneId.systemDefault()
             reminders.refresh()
-            assertEquals(options.trigger(tomorrow, zone), prefs.getLong("scheduled_time", -1))
+            assertEquals(trigger(tomorrow, 750, zone), prefs.getLong("scheduled_time", -1))
+            dao.save(Event(hive.id, tomorrow, "Без напоминания", false, ""))
             val moved = event.copy(day = tomorrow + 1, title = "Подкормка")
             dao.save(moved)
             reminders.refresh()
-            val trigger = options.trigger(moved.day, zone)
+            val trigger = trigger(moved.day, 750, zone)
             assertEquals(trigger, prefs.getLong("scheduled_time", -1))
+            dao.save(Event(hive.id, moved.day, "Вечер", false, "", reminderMinutes = 990))
+            val later = dao.events().single { it.hiveId == hive.id && it.title == "Вечер" }
+            reminders.refresh()
             reminders.refresh(clock = Clock.fixed(Instant.ofEpochMilli(trigger + 1000), zone))
+            assertEquals(trigger(moved.day, 990, zone), prefs.getLong("scheduled_time", -1))
             withTimeout(5000) {
                 while (manager.activeNotifications.none { it.tag == event.id.toString() }) delay(50)
             }
+            assertFalse(manager.activeNotifications.any { it.tag == later.id.toString() })
+            dao.save(later.copy(reminderMinutes = null))
             dao.save(moved.copy(completed = true))
             reminders.refresh()
             assertFalse(prefs.contains("scheduled_time"))

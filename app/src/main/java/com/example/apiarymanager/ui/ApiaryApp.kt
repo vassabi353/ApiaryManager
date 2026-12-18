@@ -58,7 +58,10 @@ internal fun ApiaryApp(model: JournalViewModel) {
     val failed by model.failed.collectAsStateWithLifecycle()
     val status by model.writeState.collectAsStateWithLifecycle()
     val weather by model.weather.collectAsStateWithLifecycle()
+    val options by model.reminderSettings.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(model.reminders.allowed()) }
     LifecycleResumeEffect(model) {
+        allowed = model.reminders.allowed()
         model.refreshReminders()
         onPauseOrDispose { }
     }
@@ -207,6 +210,9 @@ internal fun ApiaryApp(model: JournalViewModel) {
                 when {
                     activeEditor != null -> RecordEditor(
                         activeEditor, data, selected, apiaryId, hiveId, initialDay, busy,
+                        defaultMinutes = options.minutes,
+                        notificationsEnabled = options.enabled && allowed,
+                        openSettings = { settings = true },
                         onSave = { model.write(it) },
                     )
                     section == Section.Inspection -> screenState.SaveableStateProvider("inspection") {

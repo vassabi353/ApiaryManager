@@ -74,11 +74,17 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
                     }) { Text("Настройки Android") }
                 }
                 if (options.enabled && allowed) {
-                    OutlinedButton(onClick = {
-                        TimePickerDialog(context, { _, hour, minute ->
-                            model.configure(options.copy(minutes = hour * 60 + minute))
-                        }, options.time.hour, options.time.minute, true).show()
-                    }) { Text("Время · ${options.time}") }
+                    ReminderTimeButton("По умолчанию", options.minutes) {
+                        model.configure(options.copy(minutes = it))
+                    }
+                    Text("Включайте напоминание в карточке события. Изменение времени по умолчанию не влияет на сохранённые события.")
+                    SeasonalOption("Признаки роения · май — июль", options.swarm) {
+                        model.configure(options.copy(swarm = it))
+                    }
+                    Text("По последнему осмотру за 14 дней с отметкой о роении.")
+                    SeasonalOption("Подготовка к зиме · 1 сентября", options.winter) {
+                        model.configure(options.copy(winter = it))
+                    }
                     Button(onClick = {
                         feedback = if (model.reminders.test()) "Проверьте панель уведомлений."
                         else "Проверьте разрешение на уведомления."
@@ -102,4 +108,25 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = close) { Text("Готово") } },
     )
+}
+
+internal fun reminderTime(minutes: Int) = java.time.LocalTime.ofSecondOfDay(minutes * 60L)
+
+@Composable
+internal fun ReminderTimeButton(label: String, minutes: Int, onChange: (Int) -> Unit) {
+    val context = LocalContext.current
+    val time = reminderTime(minutes)
+    OutlinedButton(onClick = {
+        TimePickerDialog(context, { _, hour, minute ->
+            onChange(hour * 60 + minute)
+        }, time.hour, time.minute, true).show()
+    }) { Text("$label · $time") }
+}
+
+@Composable
+private fun SeasonalOption(label: String, value: Boolean, change: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = value, onCheckedChange = change)
+    }
 }

@@ -1,6 +1,8 @@
 package com.example.apiarymanager.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +24,9 @@ internal fun RecordEditor(
     initialDay: Long,
     busy: Boolean,
     onSave: (Record) -> Unit,
+    defaultMinutes: Int = 540,
+    notificationsEnabled: Boolean = false,
+    openSettings: () -> Unit = {},
     onApiaries: (() -> Unit)? = null,
 ) {
     val entry = original as? Entry
@@ -40,6 +45,9 @@ internal fun RecordEditor(
     var notes by rememberSaveable { mutableStateOf(entry?.notes.orEmpty()) }
     var strength by rememberSaveable { mutableStateOf((original as? Inspection)?.strength ?: (original as? BeeFamily)?.strength) }
     var completed by rememberSaveable { mutableStateOf((original as? Event)?.completed ?: false) }
+    val existingTime = (original as? Event)?.reminderMinutes
+    var remind by rememberSaveable { mutableStateOf(existingTime != null) }
+    var minutes by rememberSaveable { mutableIntStateOf(existingTime ?: defaultMinutes) }
     var honey by rememberSaveable {
         mutableStateOf((original as? Harvest)?.let { kilograms(it.grams) }.orEmpty())
     }
@@ -157,6 +165,26 @@ internal fun RecordEditor(
                             Checkbox(checked = completed, onCheckedChange = { completed = it })
                             Text("Выполнено")
                         }
+                        if (!completed) {
+                            Row(
+                                Modifier.toggleable(remind, role = Role.Switch) { remind = it },
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                Text("Напомнить в день события", Modifier.weight(1f))
+                                Switch(checked = remind, onCheckedChange = null)
+                            }
+                            if (remind) {
+                                ReminderTimeButton("Время напоминания", minutes) { minutes = it }
+                                if (!LocalDate.ofEpochDay(date).atTime(reminderTime(minutes))
+                                        .isAfter(java.time.LocalDateTime.now())) {
+                                    ErrorText("Время уже прошло. Чтобы получить уведомление, выберите более позднее время или другую дату.")
+                                }
+                                if (!notificationsEnabled) {
+                                    Text("Уведомления отключены. Включите их, чтобы получать напоминания.")
+                                    TextButton(onClick = openSettings) { Text("Настройки напоминаний") }
+                                }
+                            }
+                        }
                     }
                     else -> Unit
                 }
@@ -199,7 +227,7 @@ internal fun RecordEditor(
                         queenSeen, brood.toIntOrNull(), honeyFrames.toIntOrNull(), pollen.toIntOrNull(), diseases.clean(),
                         swarmSigns, (original as? Inspection)?.photoUri)
                     Kind.Event -> Event(selectedId, date, name.trim(), completed, notes.trim(), id,
-                        reminderMinutes = (original as? Event)?.reminderMinutes,
+                        reminderMinutes = minutes.takeIf { remind },
                         workType = workType.clean(), quantity = quantity.clean(), unit = unit.takeIf { quantity.isNotEmpty() })
                     Kind.Harvest -> Harvest(selectedId, date, requireNotNull(grams), notes.trim(), id,
                         if (waxGrams == "0") 0L else parseGrams(waxGrams), quality.clean())

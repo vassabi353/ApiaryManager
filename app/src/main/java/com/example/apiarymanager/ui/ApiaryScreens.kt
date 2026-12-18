@@ -132,6 +132,9 @@ internal fun EntryCard(
                 entry.workType?.let { Text("Тип работы · $it") }
                 entry.quantity?.let { Text("Количество · $it ${entry.unit.orEmpty()}") }
                 Text(if (entry.completed) "Выполнено" else "Запланировано")
+                if (!entry.completed) entry.reminderMinutes?.let {
+                    Text("Напоминание · ${reminderTime(it)}")
+                }
                 if (toggle != null) {
                     FilledTonalButton(onClick = { toggle(entry) }) {
                         Text(if (entry.completed) "Вернуть в план" else "Отметить выполненным")
