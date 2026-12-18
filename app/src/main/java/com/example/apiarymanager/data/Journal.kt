@@ -10,6 +10,9 @@ sealed interface Record {
     val id: Long
 }
 
+/** Данные ближайших работ с актуальными названиями из трёх таблиц. */
+data class Reminder(val id: Long, val day: Long, val title: String, val number: String, val apiary: String)
+
 @Entity
 data class Apiary(
     val name: String,

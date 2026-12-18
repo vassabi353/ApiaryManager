@@ -13,6 +13,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.apiarymanager.R
 import com.example.apiarymanager.data.*
 import com.example.apiarymanager.data.Record
@@ -54,7 +55,11 @@ internal fun ApiaryApp(model: JournalViewModel) {
     val loaded by model.journal.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
     val status by model.writeState.collectAsStateWithLifecycle()
-    val theme by model.theme.collectAsStateWithLifecycle()
+    val weather by model.weather.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(model) {
+        model.refreshReminders()
+        onPauseOrDispose { }
+    }
     var section by rememberSaveable { mutableStateOf(Section.Apiaries) }
     var apiaryId by rememberSaveable { mutableLongStateOf(0) }
     var hiveId by rememberSaveable { mutableLongStateOf(0) }
@@ -139,22 +144,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
     BackHandler(enabled = nested || section != Section.Apiaries || busy, onBack = ::back)
 
     if (settings) {
-        AlertDialog(
-            onDismissRequest = { settings = false },
-            title = { Text("Тема оформления") },
-            text = {
-                Column {
-                    ThemeMode.entries.forEach { mode ->
-                        TextButton(onClick = { model.chooseTheme(mode) }, modifier = Modifier.fillMaxWidth()) {
-                            RadioButton(selected = theme == mode, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(mode.title)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { settings = false }) { Text("Готово") } },
-        )
+        SettingsDialog(model) { settings = false }
     }
 
     if (deleting && selected != null) {
@@ -187,7 +177,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
                     }
                 },
                 actions = {
-                    if (!nested) TextButton(onClick = { settings = true }) { Text("Тема") }
+                    if (!nested) TextButton(onClick = { settings = true }) { Text("Настройки") }
                 },
             )
         },
@@ -234,7 +224,11 @@ internal fun ApiaryApp(model: JournalViewModel) {
                         HiveScreen(data, hive, { open(it) }, ::edit, ::remove)
                     }
                     apiary != null -> screenState.SaveableStateProvider("apiary/${apiary.id}") {
-                        HivesScreen(data, apiary, { hiveId = it }, { open(Kind.Hive) }, ::edit, ::remove)
+                        HivesScreen(
+                            data, apiary, { hiveId = it }, { open(Kind.Hive) }, ::edit, ::remove,
+                            weather?.takeIf { it.first == apiary.location }?.second,
+                            { model.requestWeather(apiary.location) },
+                        )
                     }
                     else -> screenState.SaveableStateProvider("apiaries") {
                         ApiariesScreen(data, { apiaryId = it }, { open(Kind.Apiary) })

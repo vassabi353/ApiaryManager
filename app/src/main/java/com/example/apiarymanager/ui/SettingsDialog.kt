@@ -1,0 +1,105 @@
+package com.example.apiarymanager.ui
+
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/** Разрешение запрашивается только по нажатию на переключатель напоминаний. */
+@Composable
+internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
+    val context = LocalContext.current
+    val theme by model.theme.collectAsStateWithLifecycle()
+    val options by model.reminderSettings.collectAsStateWithLifecycle()
+    val error by model.reminderError.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(model.reminders.allowed()) }
+    var feedback by remember { mutableStateOf("") }
+    LifecycleResumeEffect(model) {
+        allowed = model.reminders.allowed()
+        onPauseOrDispose { }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed = model.reminders.allowed()
+        model.configure(options.copy(enabled = granted && allowed))
+        feedback = if (granted && allowed) "" else "Уведомления отключены в Android."
+    }
+
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Настройки") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading("Напоминания") }
+                    Switch(checked = options.enabled, onCheckedChange = { enable ->
+                        feedback = ""
+                        if (enable && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED) {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            model.configure(options.copy(enabled = enable))
+                        }
+                    })
+                }
+                Text("Уведомления о работах в день события по местному времени. Android может задержать доставку.")
+                if (!allowed && (options.enabled || feedback.isNotEmpty())) {
+                    if (options.enabled) Text("Уведомления отключены в Android.")
+                    TextButton(onClick = {
+                        val intent = if (Build.VERSION.SDK_INT >= 26) {
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        } else {
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                "package:${context.packageName}".toUri())
+                        }
+                        context.startActivity(intent)
+                    }) { Text("Настройки Android") }
+                }
+                if (options.enabled && allowed) {
+                    OutlinedButton(onClick = {
+                        TimePickerDialog(context, { _, hour, minute ->
+                            model.configure(options.copy(minutes = hour * 60 + minute))
+                        }, options.time.hour, options.time.minute, true).show()
+                    }) { Text("Время · ${options.time}") }
+                    Button(onClick = {
+                        feedback = if (model.reminders.test()) "Проверьте панель уведомлений."
+                        else "Проверьте разрешение на уведомления."
+                    }) { Text("Проверить уведомление") }
+                }
+                if (feedback.isNotBlank()) Text(feedback)
+                if (error) {
+                    Text("Не удалось обновить напоминания.", color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = model::refreshReminders) { Text("Повторить") }
+                }
+                HorizontalDivider()
+                Heading("Тема оформления")
+                ThemeMode.entries.forEach { mode ->
+                    TextButton(onClick = { model.chooseTheme(mode) }, modifier = Modifier.fillMaxWidth()) {
+                        RadioButton(selected = theme == mode, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(mode.title)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text("Готово") } },
+    )
+}

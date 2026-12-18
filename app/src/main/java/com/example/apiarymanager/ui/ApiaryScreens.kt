@@ -11,13 +11,15 @@ import com.example.apiarymanager.R
 import com.example.apiarymanager.data.*
 import com.example.apiarymanager.data.Record
 import java.math.BigDecimal
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.TimeZone
 import java.util.Locale
 
 internal val russian = Locale.forLanguageTag("ru-RU")
-private val dateFormat = DateTimeFormatter.ofPattern("d MMMM uuuu", russian)
-internal fun formatDate(day: Long): String = LocalDate.ofEpochDay(day).format(dateFormat)
+internal fun formatDate(day: Long): String = SimpleDateFormat("d MMMM yyyy", russian).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+}.format(Date(day * 86_400_000L))
 
 internal fun kilograms(grams: Long): String =
     BigDecimal.valueOf(grams, 3).stripTrailingZeros().toPlainString().replace('.', ',')
@@ -47,6 +49,7 @@ internal fun ApiariesScreen(data: Journal, onOpen: (Long) -> Unit, onAdd: () -> 
 internal fun HivesScreen(
     data: Journal, apiary: Apiary, onOpen: (Long) -> Unit, onAdd: () -> Unit,
     edit: (Record) -> Unit, delete: (Record) -> Unit,
+    weather: Weather?, requestWeather: () -> Unit,
 ) {
     RecordList(data.hives.filter { it.apiaryId == apiary.id }, "На пасеке пока нет ульев.", header = {
         Panel {
@@ -55,6 +58,7 @@ internal fun HivesScreen(
             Actions({ edit(apiary) }, { delete(apiary) })
         }
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить улей") }
+        WeatherPanel(weather, requestWeather)
     }) { hive ->
         ListCard(hive.name, "${hive.type} · Рамок: ${hive.frames}") { onOpen(hive.id) }
     }

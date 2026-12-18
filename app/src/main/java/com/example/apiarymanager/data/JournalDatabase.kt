@@ -7,6 +7,13 @@ import kotlinx.coroutines.flow.map
 /** Связанные строки удаляются самой SQLite в рамках одной операции. */
 @Dao
 interface JournalDao {
+    @Query("""
+        SELECT e.id, e.day, e.title, h.number, a.name AS apiary
+        FROM Event e JOIN Hive h ON h.id = e.hiveId JOIN Apiary a ON a.id = h.apiaryId
+        WHERE e.completed = 0 AND e.day >= :today ORDER BY e.day, e.id
+    """)
+    suspend fun reminders(today: Long): List<Reminder>
+
     @Query("SELECT * FROM `Apiary` ORDER BY id ASC")
     suspend fun apiaries(): List<Apiary>
     @Upsert suspend fun save(value: Apiary)

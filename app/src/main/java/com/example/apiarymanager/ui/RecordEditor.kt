@@ -63,6 +63,8 @@ internal fun RecordEditor(
             Kind.Apiary -> {
                 Field("Название пасеки", name, { name = it })
                 Field("Местоположение", location, { location = it })
+                Text("Для прогноза укажите населённый пункт или координаты, например 55.75, 37.62.",
+                    style = MaterialTheme.typography.bodySmall)
             }
             Kind.Hive -> {
                 Heading(data.apiaryById[apiaryId]?.name.orEmpty())

@@ -8,6 +8,10 @@ import com.example.apiarymanager.data.Journal
 import com.example.apiarymanager.data.JournalDatabase
 import com.example.apiarymanager.data.JournalRepository
 import com.example.apiarymanager.data.Record
+import com.example.apiarymanager.data.Weather
+import com.example.apiarymanager.data.WeatherRepository
+import com.example.apiarymanager.reminders.ReminderSettings
+import com.example.apiarymanager.reminders.Reminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +41,49 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
     private val loadError = MutableStateFlow(false)
     val failed = loadError.asStateFlow()
     private var observation: Job? = null
+    internal val reminders = Reminders(application)
+    private val options = MutableStateFlow(reminders.settings())
+    internal val reminderSettings = options.asStateFlow()
+    private val scheduleError = MutableStateFlow(false)
+    val reminderError = scheduleError.asStateFlow()
+    private val weatherRepository = WeatherRepository()
+    private val forecast = MutableStateFlow<Pair<String, Weather>?>(null)
+    internal val weather = forecast.asStateFlow()
+    private var request: Job? = null
+
+    internal fun requestWeather(location: String) {
+        request?.cancel()
+        forecast.value = location to Weather.Loading
+        request = viewModelScope.launch {
+            val result = try {
+                weatherRepository.forecast(location)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Weather.Error("Не удалось получить прогноз. Проверьте подключение к интернету.")
+            }
+            forecast.value = location to result
+        }
+    }
+
+    internal fun configure(value: ReminderSettings) {
+        reminders.configure(value)
+        options.value = value
+        refreshReminders()
+    }
+
+    fun refreshReminders() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                reminders.refresh()
+                scheduleError.value = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                scheduleError.value = true
+            }
+        }
+    }
 
     init { load() }
 
@@ -65,6 +112,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 repository.write(record, delete)
+                refreshReminders()
                 status.value = if (delete) WriteState.Deleted else WriteState.Saved
             } catch (cancelled: CancellationException) {
                 throw cancelled
