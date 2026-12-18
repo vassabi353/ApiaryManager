@@ -18,6 +18,8 @@ data class Apiary(
     val name: String,
     val location: String,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val elevation: Int? = null,
+    val founded: Long? = null,
 ) : Record
 
 @Entity(
@@ -30,9 +32,29 @@ data class Hive(
     val type: String,
     val frames: Int,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val material: String? = null,
+    val condition: String? = null,
+    val installed: Long? = null,
 ) : Record {
     val name get() = "Улей № $number"
 }
+
+/** В улье может быть одна текущая семья. История измерений хранится в осмотрах. */
+@Entity(
+    foreignKeys = [ForeignKey(Hive::class, ["id"], ["hiveId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("hiveId", unique = true)],
+)
+data class BeeFamily(
+    val hiveId: Long,
+    val strength: Int,
+    @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val queenCode: String? = null,
+    val queenColor: String? = null,
+    val breed: String? = null,
+    val queenPresent: Boolean? = null,
+    val queenMonths: Int? = null,
+    val temperament: String? = null,
+) : Record
 
 /** Дата хранится как число дней от 01.01.1970, без часового пояса. */
 sealed interface Entry : Record {
@@ -51,6 +73,13 @@ data class Inspection(
     val strength: Int,
     override val notes: String,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val queenSeen: Boolean? = null,
+    val brood: Int? = null,
+    val honey: Int? = null,
+    val pollen: Int? = null,
+    val diseases: String? = null,
+    val swarmSigns: Boolean? = null,
+    val photoUri: String? = null,
 ) : Entry
 
 @Entity(
@@ -64,6 +93,10 @@ data class Event(
     val completed: Boolean,
     override val notes: String,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val reminderMinutes: Int? = null,
+    val workType: String? = null,
+    val quantity: String? = null,
+    val unit: String? = null,
 ) : Entry
 
 @Entity(
@@ -76,6 +109,8 @@ data class Harvest(
     val grams: Long,
     override val notes: String,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
+    val waxGrams: Long? = null,
+    val quality: String? = null,
 ) : Entry
 
 /** Согласованный снимок журнала. Сила семьи определяется по двум последним осмотрам. */
@@ -85,7 +120,9 @@ data class Journal(
     val inspections: List<Inspection>,
     val events: List<Event>,
     val harvests: List<Harvest>,
+    val families: List<BeeFamily> = emptyList(),
 ) {
+    val familyByHive = families.associateBy { it.hiveId }
     val apiaryById = apiaries.associateBy { it.id }
     val hiveById = hives.associateBy { it.id }
     val history = (inspections + events + harvests).sortedByDescending { it.day }

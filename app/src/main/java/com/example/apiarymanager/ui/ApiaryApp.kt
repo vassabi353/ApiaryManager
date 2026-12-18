@@ -28,10 +28,11 @@ private enum class Section(val label: String, val icon: Int) {
 }
 
 internal enum class Kind(val title: String) {
-    Apiary("Пасека"), Hive("Улей"), Inspection("Осмотр"), Event("Событие"), Harvest("Откачка мёда")
+    Family("Пчелиная семья"), Apiary("Пасека"), Hive("Улей"), Inspection("Осмотр"), Event("Событие"), Harvest("Откачка мёда")
 }
 
 private fun Record.kind() = when (this) {
+    is BeeFamily -> Kind.Family
     is Apiary -> Kind.Apiary
     is Hive -> Kind.Hive
     is Inspection -> Kind.Inspection
@@ -40,6 +41,7 @@ private fun Record.kind() = when (this) {
 }
 
 private fun Journal.find(kind: Kind?, id: Long): Record? = when (kind) {
+    Kind.Family -> families.find { it.id == id }
     Kind.Apiary -> apiaryById[id]
     Kind.Hive -> hiveById[id]
     Kind.Inspection -> inspections.find { it.id == id }
@@ -149,8 +151,9 @@ internal fun ApiaryApp(model: JournalViewModel) {
 
     if (deleting && selected != null) {
         val details = when (selected) {
-            is Apiary -> "Пасека «${selected.name}», все её ульи, осмотры, события и откачки будут удалены."
-            is Hive -> "${selected.name} и все его осмотры, события и откачки будут удалены."
+            is Apiary -> "Пасека «${selected.name}», все её ульи, семьи, осмотры, события и откачки будут удалены."
+            is Hive -> "${selected.name} и его семья, осмотры, события и откачки будут удалены."
+            is BeeFamily -> "Удалить сведения о семье? История осмотров сохранится."
             is Entry -> "Удалить запись за ${formatDate(selected.day)}?"
         }
         AlertDialog(

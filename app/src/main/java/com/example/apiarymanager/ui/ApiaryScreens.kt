@@ -55,6 +55,8 @@ internal fun HivesScreen(
         Panel {
             Heading(apiary.name)
             Text(apiary.location)
+            apiary.elevation?.let { Text("Высота над уровнем моря · $it м") }
+            apiary.founded?.let { Text("Дата основания · ${formatDate(it)}") }
             Actions({ edit(apiary) }, { delete(apiary) })
         }
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить улей") }
@@ -68,17 +70,34 @@ internal fun HivesScreen(
 internal fun HiveScreen(
     data: Journal, hive: Hive, add: (Kind) -> Unit, edit: (Record) -> Unit, delete: (Record) -> Unit,
 ) {
+    val family = data.familyByHive[hive.id]
     val strength = data.strengths[hive.id]?.firstOrNull()?.strength
     RecordList(data.history.filter { it.hiveId == hive.id }, "История пока пуста.", header = {
         Panel {
             Heading(data.apiaryById[hive.apiaryId]?.name.orEmpty())
             Text("${hive.type} · Рамок: ${hive.frames}")
-            if (strength != null) MetricBar("Сила семьи", "$strength из 10", strength / 10f)
+            hive.material?.let { Text("Материал · $it") }
+            hive.condition?.let { Text("Состояние · $it") }
+            hive.installed?.let { Text("Установлен · ${formatDate(it)}") }
+            if (strength != null) MetricBar("Последний осмотр", "$strength из 10", strength / 10f)
             Actions({ edit(hive) }, { delete(hive) })
         }
         Button(onClick = { add(Kind.Inspection) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить осмотр") }
         OutlinedButton(onClick = { add(Kind.Event) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить событие") }
         OutlinedButton(onClick = { add(Kind.Harvest) }, modifier = Modifier.fillMaxWidth()) { Text("Записать откачку") }
+        if (family == null) {
+            OutlinedButton(onClick = { add(Kind.Family) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить семью") }
+        } else Panel {
+            Heading("Пчелиная семья")
+            MetricBar("Сила семьи", "${family.strength} из 10", family.strength / 10f)
+            family.breed?.let { Text("Порода · $it") }
+            family.temperament?.let { Text("Миролюбивость · $it") }
+            family.queenPresent?.let { Text(if (it) "Матка есть" else "Матки нет") }
+            family.queenCode?.let { Text("Идентификатор матки · $it") }
+            family.queenColor?.let { Text("Цвет матки · $it") }
+            family.queenMonths?.let { Text("Возраст матки · $it мес.") }
+            Actions({ edit(family) }, { delete(family) })
+        }
         Heading("История осмотров и событий")
     }) { entry ->
         EntryCard(entry, edit, delete)
@@ -94,10 +113,24 @@ internal fun EntryCard(
         Text(formatDate(entry.day), color = MaterialTheme.colorScheme.primary)
         if (hiveLabel != null) Text(hiveLabel, style = MaterialTheme.typography.bodyMedium)
         when (entry) {
-            is Inspection -> Heading("Осмотр · сила семьи ${entry.strength} из 10")
-            is Harvest -> Heading("Откачка · ${kilograms(entry.grams)} кг")
+            is Inspection -> {
+                Heading("Осмотр · сила семьи ${entry.strength} из 10")
+                entry.queenSeen?.let { Text(if (it) "Матка обнаружена" else "Матка не обнаружена") }
+                entry.brood?.let { Text("Рамок с расплодом · $it") }
+                entry.honey?.let { Text("Рамок с мёдом · $it") }
+                entry.pollen?.let { Text("Рамок с пергой · $it") }
+                entry.diseases?.let { Text("Болезни и вредители · $it") }
+                entry.swarmSigns?.let { Text(if (it) "Есть признаки роения" else "Признаков роения нет") }
+            }
+            is Harvest -> {
+                Heading("Откачка · ${kilograms(entry.grams)} кг")
+                entry.waxGrams?.let { Text("Воск · ${kilograms(it)} кг") }
+                entry.quality?.let { Text("Качество мёда · $it") }
+            }
             is Event -> {
                 Heading(entry.title)
+                entry.workType?.let { Text("Тип работы · $it") }
+                entry.quantity?.let { Text("Количество · $it ${entry.unit.orEmpty()}") }
                 Text(if (entry.completed) "Выполнено" else "Запланировано")
                 if (toggle != null) {
                     FilledTonalButton(onClick = { toggle(entry) }) {
@@ -146,11 +179,12 @@ internal fun StatisticsScreen(data: Journal) {
         }
         Panel {
             Heading("Динамика силы семей")
-            if (data.strengths.isEmpty()) Text("Оцените силу семьи при осмотре.")
+            if (data.strengths.isEmpty() && data.families.isEmpty()) Text("Оцените силу семьи при осмотре.")
             data.hives.forEach { hive ->
                 val measurements = data.strengths[hive.id].orEmpty()
-                val latest = measurements.firstOrNull() ?: return@forEach
-                MetricBar(data.label(hive), "${latest.strength} из 10", latest.strength / 10f)
+                val latest = measurements.firstOrNull()?.strength ?: data.familyByHive[hive.id]?.strength ?: return@forEach
+                MetricBar(data.label(hive), "$latest из 10", latest / 10f)
+                if (measurements.isEmpty()) Text("По карточке семьи. Для сравнения добавьте осмотры.")
                 measurements.take(2).forEach { inspection ->
                     Text("${formatDate(inspection.day)} · ${inspection.strength} из 10",
                         style = MaterialTheme.typography.bodyMedium)

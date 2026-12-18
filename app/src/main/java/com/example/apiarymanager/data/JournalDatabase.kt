@@ -2,6 +2,8 @@ package com.example.apiarymanager.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.map
 
 /** Связанные строки удаляются самой SQLite в рамках одной операции. */
@@ -28,6 +30,12 @@ interface JournalDao {
     }
     @Delete suspend fun delete(value: Hive)
 
+    @Query("SELECT * FROM BeeFamily ORDER BY id")
+    suspend fun families(): List<BeeFamily>
+    @Insert suspend fun addFamily(value: BeeFamily)
+    @Update suspend fun updateFamily(value: BeeFamily): Int
+    @Delete suspend fun delete(value: BeeFamily)
+
     @Query("SELECT * FROM `Inspection` ORDER BY id DESC")
     suspend fun inspections(): List<Inspection>
     @Upsert suspend fun save(value: Inspection)
@@ -45,8 +53,8 @@ interface JournalDao {
 }
 
 @Database(
-    entities = [Apiary::class, Hive::class, Inspection::class, Event::class, Harvest::class],
-    version = 1,
+    entities = [Apiary::class, Hive::class, BeeFamily::class, Inspection::class, Event::class, Harvest::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class JournalDatabase : RoomDatabase() {
@@ -55,8 +63,44 @@ abstract class JournalDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instance: JournalDatabase? = null
 
+
+        internal fun migrateReminders(context: Context) = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Event ADD COLUMN reminderMinutes INTEGER")
+                val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                if (prefs.getBoolean("reminders", false)) {
+                    db.execSQL("UPDATE Event SET reminderMinutes = ? WHERE completed = 0",
+                        arrayOf(prefs.getInt("minutes", 540)))
+                }
+            }
+        }
+
+        val expandJournal = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                fun extend(table: String, vararg fields: String) {
+                    fields.forEach { db.execSQL("ALTER TABLE $table ADD COLUMN $it") }
+                }
+                extend("Apiary", "elevation INTEGER", "founded INTEGER")
+                extend("Hive", "material TEXT", "condition TEXT", "installed INTEGER")
+                extend("Inspection", "queenSeen INTEGER", "brood INTEGER", "honey INTEGER",
+                    "pollen INTEGER", "diseases TEXT", "swarmSigns INTEGER", "photoUri TEXT")
+                extend("Event", "workType TEXT", "quantity TEXT", "unit TEXT")
+                extend("Harvest", "waxGrams INTEGER", "quality TEXT")
+                db.execSQL("""CREATE TABLE BeeFamily (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, hiveId INTEGER NOT NULL,
+                    strength INTEGER NOT NULL, queenCode TEXT, queenColor TEXT, breed TEXT,
+                    queenPresent INTEGER, queenMonths INTEGER, temperament TEXT,
+                    FOREIGN KEY(hiveId) REFERENCES Hive(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE UNIQUE INDEX index_BeeFamily_hiveId ON BeeFamily(hiveId)")
+                db.execSQL("""INSERT INTO BeeFamily(hiveId, strength)
+                    SELECT i.hiveId, i.strength FROM Inspection i WHERE i.id =
+                    (SELECT id FROM Inspection WHERE hiveId = i.hiveId ORDER BY day DESC, id DESC LIMIT 1)""")
+            }
+        }
+
         fun open(context: Context): JournalDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, JournalDatabase::class.java, "journal.db")
+                .addMigrations(migrateReminders(context.applicationContext), expandJournal)
                 .build().also { instance = it }
         }
     }
@@ -65,17 +109,22 @@ abstract class JournalDatabase : RoomDatabase() {
 /** Читает все таблицы в одной транзакции, чтобы экран не увидел половину каскадного удаления. */
 class JournalRepository(private val database: JournalDatabase) {
     private val dao = database.dao()
-    val journal = database.invalidationTracker.createFlow("Apiary", "Hive", "Inspection", "Event", "Harvest")
+    val journal = database.invalidationTracker.createFlow("Apiary", "Hive", "BeeFamily", "Inspection", "Event", "Harvest")
         .map { snapshot() }
 
     suspend fun snapshot() = database.withTransaction {
-        Journal(dao.apiaries(), dao.hives(), dao.inspections(), dao.events(), dao.harvests())
+        Journal(dao.apiaries(), dao.hives(), dao.inspections(), dao.events(), dao.harvests(), dao.families())
     }
 
     suspend fun write(record: Record, delete: Boolean) {
         when (record) {
             is Apiary -> if (delete) dao.delete(record) else dao.save(record)
             is Hive -> if (delete) dao.delete(record) else dao.save(record)
+            is BeeFamily -> when {
+                delete -> dao.delete(record)
+                record.id == 0L -> dao.addFamily(record)
+                else -> check(dao.updateFamily(record) == 1)
+            }
             is Inspection -> if (delete) dao.delete(record) else dao.save(record)
             is Event -> if (delete) dao.delete(record) else dao.save(record)
             is Harvest -> if (delete) dao.delete(record) else dao.save(record)
