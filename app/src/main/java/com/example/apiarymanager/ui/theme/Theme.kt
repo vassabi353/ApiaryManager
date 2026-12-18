@@ -42,9 +42,9 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun ApiaryManagerTheme(content: @Composable () -> Unit) {
+fun ApiaryManagerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = if (dark) DarkColors else LightColors,
         typography = Typography,
         content = content,
     )

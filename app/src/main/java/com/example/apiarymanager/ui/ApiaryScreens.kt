@@ -1,311 +1,170 @@
 package com.example.apiarymanager.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.apiarymanager.R
+import com.example.apiarymanager.data.*
+import com.example.apiarymanager.data.Record
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal val russian = Locale.forLanguageTag("ru-RU")
+private val dateFormat = DateTimeFormatter.ofPattern("d MMMM uuuu", russian)
+internal fun formatDate(day: Long): String = LocalDate.ofEpochDay(day).format(dateFormat)
+
+internal fun kilograms(grams: Long): String =
+    BigDecimal.valueOf(grams, 3).stripTrailingZeros().toPlainString().replace('.', ',')
+
+internal fun parseGrams(value: String): Long? {
+    if (!value.matches(Regex("[0-9]{1,6}([.,][0-9]{1,3})?"))) return null
+    return value.replace(',', '.').toBigDecimal().movePointRight(3).toLong().takeIf { it > 0 }
+}
 
 @Composable
-internal fun ApiariesScreen(onOpenApiary: (String) -> Unit) {
-    ScreenColumn {
-        val colors = MaterialTheme.colorScheme
-        Surface(
-            color = colors.primary,
-            contentColor = colors.onPrimary,
-            shape = MaterialTheme.shapes.extraLarge,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun ApiariesScreen(data: Journal, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
+    RecordList(data.apiaries, "Добавьте первую пасеку, чтобы начать вести журнал.", header = {
+        Surface(color = MaterialTheme.colorScheme.primary, shape = MaterialTheme.shapes.extraLarge) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Учёт пчелиных ульев", style = MaterialTheme.typography.headlineMedium)
-                Text("Демонстрационные данные", style = MaterialTheme.typography.bodyMedium)
+                Text("Пасек: ${data.apiaries.size} · Ульев: ${data.hives.size}")
             }
         }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить пасеку") }
         Heading("Список пасек")
-        demoApiaries.forEach { apiary ->
-            val hiveCount = demoHives.count { it.apiaryId == apiary.id }
-            val countLabel = if (hiveCount == 1) "1 улей" else "$hiveCount улья"
-            ListCard(apiary.name, "${apiary.location} · $countLabel") { onOpenApiary(apiary.id) }
-        }
+    }) { apiary ->
+        ListCard(apiary.name, apiary.location) { onOpen(apiary.id) }
     }
 }
 
 @Composable
-internal fun HivesScreen(apiary: DemoApiary, onOpenHive: (String) -> Unit) {
-    ScreenColumn {
-        Heading(apiary.name)
-        Text(apiary.location)
-        demoHives.filter { it.apiaryId == apiary.id }.forEach { hive ->
-            ListCard(hive.name, "${hive.type} · ${hive.frames} рамок") { onOpenHive(hive.id) }
-        }
-    }
-}
-
-@Composable
-internal fun HiveScreen(hive: DemoHive, onInspect: () -> Unit) {
-    ScreenColumn {
-        Heading(demoApiaries.first { it.id == hive.apiaryId }.name)
-        Text("${hive.type} · ${hive.frames} рамок")
-        Panel { MetricBar("Сила семьи", "${hive.strength} из 10", hive.strength / 10f) }
-        Button(onClick = onInspect, modifier = Modifier.fillMaxWidth()) { Text("Добавить осмотр") }
-        Heading("История осмотров и событий")
-        demoEvents.filter { it.hiveId == hive.id }.asReversed().forEach { EventCard(it, showHive = false) }
-    }
-}
-
-@Composable
-internal fun InspectionScreen(initialHiveId: String? = null, onComplete: () -> Unit) {
-    var selectedHiveId by rememberSaveable(initialHiveId) { mutableStateOf(initialHiveId) }
-    var notes by rememberSaveable(initialHiveId) { mutableStateOf("") }
-    var menuOpen by remember { mutableStateOf(false) }
-    val selectedHive = demoHives.find { it.id == selectedHiveId }
-    ScreenColumn(Modifier.imePadding()) {
-        Text("Демонстрационная форма. Введённые заметки не сохраняются.", style = MaterialTheme.typography.bodyMedium)
-        Panel {
-            Heading("Улей")
-            Box(Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(selectedHive?.name ?: "Выбрать улей")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    demoHives.forEach { hive ->
-                        val apiary = demoApiaries.first { it.id == hive.apiaryId }
-                        DropdownMenuItem(
-                            text = { Text("${hive.name} · ${apiary.name}") },
-                            onClick = {
-                                selectedHiveId = hive.id
-                                menuOpen = false
-                            },
-                        )
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { if (it.length <= 2000) notes = it },
-                label = { Text("Заметки осмотра") },
-                minLines = 4,
-                maxLines = 8,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Button(
-            enabled = selectedHive != null,
-            onClick = {
-                selectedHiveId = initialHiveId
-                notes = ""
-                onComplete()
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Готово") }
-    }
-}
-
-@Composable
-internal fun CalendarScreen() {
-    var selectedDay by rememberSaveable { mutableStateOf<Int?>(null) }
-    val eventDays = demoEvents.map { it.day }.toSet()
-    val visibleEvents = demoEvents.filter { selectedDay == null || it.day == selectedDay }
-    val colors = MaterialTheme.colorScheme
-    ScreenColumn {
-        Panel {
-            Heading("Июнь 2026")
-            Row(Modifier.fillMaxWidth()) {
-                listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { weekday ->
-                    Text(weekday, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-            (1..35).chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    week.forEach { day ->
-                        val cell = Modifier.weight(1f).height(48.dp)
-                        when {
-                            day in eventDays -> {
-                                val selected = selectedDay == day
-                                Box(
-                                    cell.selectable(
-                                        selected = selected,
-                                        onClick = { selectedDay = if (selected) null else day },
-                                        role = Role.Button,
-                                    ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (selected) colors.primary else colors.secondaryContainer,
-                                        contentColor = if (selected) colors.onPrimary else colors.onSecondaryContainer,
-                                    ) {
-                                        Text(day.toString(), Modifier.padding(vertical = 5.dp, horizontal = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                            day <= 30 -> Box(cell, contentAlignment = Alignment.Center) {
-                                Text(day.toString(), style = MaterialTheme.typography.bodySmall)
-                            }
-                            else -> Spacer(cell)
-                        }
-                    }
-                }
-            }
-        }
-        Heading(selectedDay?.let { "События на $it июня" } ?: "Все события")
-        if (selectedDay != null) {
-            FilledTonalButton(onClick = { selectedDay = null }) { Text("Показать все события") }
-        }
-        visibleEvents.forEach { EventCard(it) }
-    }
-}
-
-@Composable
-internal fun StatisticsScreen() {
-    ScreenColumn {
-        Text("Демонстрационные данные · июнь 2026", style = MaterialTheme.typography.bodyMedium)
-        Panel {
-            Heading("Медопродуктивность по ульям")
-            Text("Всего собрано ${demoHives.sumOf { it.honeyKg }} кг")
-            val maxHoney = demoHives.maxOf { it.honeyKg }
-            demoHives.forEach { hive ->
-                MetricBar(hive.name, "${hive.honeyKg} кг", hive.honeyKg.toFloat() / maxHoney)
-            }
-        }
-        Panel {
-            Heading("Динамика силы семей")
-            Text("С мая по июнь · оценка от 1 до 10")
-            demoHives.forEach { hive ->
-                MetricBar(
-                    label = hive.name,
-                    value = "Май: ${hive.previousStrength}, июнь: ${hive.strength}",
-                    progress = hive.strength / 10f,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScreenColumn(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
+internal fun HivesScreen(
+    data: Journal, apiary: Apiary, onOpen: (Long) -> Unit, onAdd: () -> Unit,
+    edit: (Record) -> Unit, delete: (Record) -> Unit,
 ) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 640.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
+    RecordList(data.hives.filter { it.apiaryId == apiary.id }, "На пасеке пока нет ульев.", header = {
+        Panel {
+            Heading(apiary.name)
+            Text(apiary.location)
+            Actions({ edit(apiary) }, { delete(apiary) })
+        }
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) { Text("Добавить улей") }
+    }) { hive ->
+        ListCard(hive.name, "${hive.type} · Рамок: ${hive.frames}") { onOpen(hive.id) }
     }
 }
 
 @Composable
-private fun Heading(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+internal fun HiveScreen(
+    data: Journal, hive: Hive, add: (Kind) -> Unit, edit: (Record) -> Unit, delete: (Record) -> Unit,
+) {
+    val strength = data.strengths[hive.id]?.firstOrNull()?.strength
+    RecordList(data.history.filter { it.hiveId == hive.id }, "История пока пуста.", header = {
+        Panel {
+            Heading(data.apiaryById[hive.apiaryId]?.name.orEmpty())
+            Text("${hive.type} · Рамок: ${hive.frames}")
+            if (strength != null) MetricBar("Сила семьи", "$strength из 10", strength / 10f)
+            Actions({ edit(hive) }, { delete(hive) })
+        }
+        Button(onClick = { add(Kind.Inspection) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить осмотр") }
+        OutlinedButton(onClick = { add(Kind.Event) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить событие") }
+        OutlinedButton(onClick = { add(Kind.Harvest) }, modifier = Modifier.fillMaxWidth()) { Text("Записать откачку") }
+        Heading("История осмотров и событий")
+    }) { entry ->
+        EntryCard(entry, edit, delete)
+    }
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+internal fun EntryCard(
+    entry: Entry, edit: (Record) -> Unit, delete: (Record) -> Unit,
+    hiveLabel: String? = null, toggle: ((Event) -> Unit)? = null,
+) {
+    Panel {
+        Text(formatDate(entry.day), color = MaterialTheme.colorScheme.primary)
+        if (hiveLabel != null) Text(hiveLabel, style = MaterialTheme.typography.bodyMedium)
+        when (entry) {
+            is Inspection -> Heading("Осмотр · сила семьи ${entry.strength} из 10")
+            is Harvest -> Heading("Откачка · ${kilograms(entry.grams)} кг")
+            is Event -> {
+                Heading(entry.title)
+                Text(if (entry.completed) "Выполнено" else "Запланировано")
+                if (toggle != null) {
+                    FilledTonalButton(onClick = { toggle(entry) }) {
+                        Text(if (entry.completed) "Вернуть в план" else "Отметить выполненным")
+                    }
+                }
+            }
+        }
+        if (entry.notes.isNotBlank()) Text(entry.notes)
+        Actions({ edit(entry) }, { delete(entry) })
     }
 }
 
 @Composable
 private fun ListCard(title: String, subtitle: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
-    ) {
+    Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer)) {
         Row(
-            Modifier.padding(12.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_apiaries), contentDescription = null, tint = colors.onSecondaryContainer)
-            }
+            Icon(painterResource(R.drawable.ic_apiaries), null, tint = colors.tertiary)
             Column(Modifier.weight(1f)) {
                 Heading(title)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
-            Icon(painterResource(R.drawable.ic_chevron), contentDescription = null)
+            Icon(painterResource(R.drawable.ic_chevron), null)
         }
     }
 }
 
 @Composable
-private fun EventCard(event: DemoEvent, showHive: Boolean = true) {
-    val hive = demoHives.first { it.id == event.hiveId }
-    val status = if (event.completed) "Выполнено" else "Запланировано"
-    Panel {
-        Text(
-            "${event.day} июня · $status",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Heading(if (showHive) "${event.title} · ${hive.name}" else event.title)
-        Text(event.description, style = MaterialTheme.typography.bodyMedium)
+internal fun StatisticsScreen(data: Journal) {
+    val maximum = data.totals.values.maxOrNull() ?: 0L
+    ScreenColumn {
+        Panel {
+            Heading("Медопродуктивность по ульям")
+            Text("Всего собрано ${kilograms(data.totals.values.sum())} кг")
+            if (data.hives.isEmpty()) Text("Добавьте улей и запишите откачку.")
+            data.hives.forEach { hive ->
+                val grams = data.totals[hive.id] ?: 0L
+                val fraction = if (maximum == 0L) 0f else grams.toFloat() / maximum
+                MetricBar(data.label(hive), "${kilograms(grams)} кг", fraction)
+            }
+        }
+        Panel {
+            Heading("Динамика силы семей")
+            if (data.strengths.isEmpty()) Text("Оцените силу семьи при осмотре.")
+            data.hives.forEach { hive ->
+                val measurements = data.strengths[hive.id].orEmpty()
+                val latest = measurements.firstOrNull() ?: return@forEach
+                MetricBar(data.label(hive), "${latest.strength} из 10", latest.strength / 10f)
+                measurements.take(2).forEach { inspection ->
+                    Text("${formatDate(inspection.day)} · ${inspection.strength} из 10",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun MetricBar(label: String, value: String, progress: Float) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(value, style = MaterialTheme.typography.labelLarge)
-        }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.tertiary,
-        )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.labelLarge)
     }
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.tertiary,
+    )
 }

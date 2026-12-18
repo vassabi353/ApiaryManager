@@ -1,69 +1,113 @@
 package com.example.apiarymanager
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
+import com.example.apiarymanager.data.JournalDatabase
+import com.example.apiarymanager.data.Apiary
+import com.example.apiarymanager.data.Hive
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import java.util.UUID
 
-/** Проверяет оба пути к осмотру и восстановление экранов при пересоздании Activity. */
+/** Создаёт собственную пасеку и удаляет только её после проверки. */
 class NavigationTest {
-    @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val name = "Лесная " + UUID.randomUUID().toString().take(6)
 
-    @Test
-    fun nestedInspectionSurvivesRecreationAndBackReturnsThroughHiveAndApiary() {
-        compose.onNodeWithText("Лесная пасека").performScrollTo().performClick()
-        compose.onNodeWithText("Улей № 07").performScrollTo().performClick()
-        compose.onNodeWithText("Добавить осмотр").performScrollTo().performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("Проверить рамки")
+    private fun waitFor(label: String) {
+        compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun tap(label: String) {
+        waitFor(label)
+        compose.onNodeWithText(label).performClick()
+    }
+
+    private fun fill(label: String, value: String) {
+        compose.onNodeWithText(label).performScrollTo().performTextInput(value)
         Espresso.closeSoftKeyboard()
-        compose.activityRule.scenario.recreate()
+    }
 
-        compose.onNodeWithText("Новый осмотр").assertIsDisplayed()
-        compose.onNodeWithText("Улей № 07").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Проверить рамки").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Назад").performClick()
-        compose.onNodeWithText("Улей № 07").assertIsDisplayed()
-        compose.onNodeWithText("История осмотров и событий").performScrollTo().assertIsDisplayed()
-        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Ульи пасеки").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Назад").performClick()
-        compose.onNodeWithText("Список пасек").assertIsDisplayed()
+    @After
+    fun cleanup() {
+        val dao = JournalDatabase.open(compose.activity).dao()
+        runBlocking { dao.apiaries().find { it.name == name }?.let { dao.delete(it) } }
     }
 
     @Test
-    fun tabsRestoreCalendarFilterAndInspectionDraft() {
-        compose.onNodeWithText("Осмотр").performClick()
-        compose.onNodeWithText("Готово").assertIsNotEnabled()
-        compose.onNodeWithText("Выбрать улей").performScrollTo().performClick()
-        compose.onNodeWithText("Улей № 01 · Луговая пасека").performClick()
-        compose.onNodeWithText("Календарь").performClick()
-        compose.onNodeWithText("19").performScrollTo().performClick()
-        compose.onNodeWithText("Статистика").performClick()
-        compose.onNodeWithText("Медопродуктивность по ульям").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Динамика силы семей").performScrollTo().assertIsDisplayed()
+    fun createHiveAndInspectionWithRecreation() {
+        tap("Добавить пасеку")
+        fill("Название пасеки", name)
+        fill("Местоположение", "Север")
+        tap("Сохранить")
+        tap(name)
+        tap("Добавить улей")
+        fill("Номер улья", "07")
+        fill("Количество рамок", "12")
+        tap("Сохранить")
+        tap("Улей № 07")
+        tap("Добавить осмотр")
+        tap("Оценить силу семьи")
+        tap("5 из 10")
+        fill("Заметки осмотра", "Проверить рамки")
         compose.activityRule.scenario.recreate()
+        waitFor("Проверить рамки")
+        compose.onNodeWithText("Улей № 07 · $name").assertExists()
+        compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+        waitFor("Осмотр · сила семьи 5 из 10")
+        compose.onNodeWithContentDescription("Назад").performClick()
+        waitFor("Ульи пасеки")
+        compose.onNodeWithContentDescription("Назад").performClick()
+        waitFor("Список пасек")
+    }
 
-        compose.onNode(hasText("Статистика") and hasClickAction()).assertIsSelected()
-        compose.onNodeWithText("Динамика силы семей").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Календарь").performClick()
-        compose.onNodeWithText("События на 19 июня").performScrollTo().assertIsDisplayed()
+    @Test
+    fun harvestAndEventUpdateStatisticsAndCalendar() {
+        val dao = JournalDatabase.open(compose.activity).dao()
+        runBlocking {
+            dao.save(Apiary(name, "Запад"))
+            val id = dao.apiaries().single { it.name == name }.id
+            dao.save(Hive(id, "12", "Рута", 10))
+        }
+        tap(name)
+        tap("Улей № 12")
+        tap("Записать откачку")
+        fill("Мёд, кг", "2,75")
+        tap("Сохранить")
+        waitFor("Откачка · 2,75 кг")
+        tap("Добавить событие")
+        fill("Название события", "Подкормка")
+        tap("Сохранить")
+        waitFor("Запланировано")
+        compose.onNodeWithContentDescription("Назад").performClick()
+        waitFor("Ульи пасеки")
+        compose.onNodeWithContentDescription("Назад").performClick()
+        tap("Статистика")
+        waitFor("Всего собрано 2,75 кг")
+        tap("Календарь")
+        waitFor("Отметить выполненным")
+        compose.onNodeWithText("Отметить выполненным").performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Выполнено")
+    }
+
+    @Test
+    fun calendarSelectionAndTabsSurviveRecreation() {
+        tap("Календарь")
+        compose.onNodeWithContentDescription("Следующий месяц").performClick()
+        tap("8")
+        tap("Статистика")
+        compose.activityRule.scenario.recreate()
+        waitFor("Динамика силы семей")
+        tap("Календарь")
+        waitFor("8")
+        compose.onNodeWithText("8").assertIsSelected()
         Espresso.pressBack()
-        compose.onNodeWithText("Список пасек").assertIsDisplayed()
-        compose.onNodeWithText("Осмотр").performClick()
-        compose.onNodeWithText("Улей № 01").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Готово").performScrollTo().performClick()
-        compose.onNodeWithText("Список пасек").assertIsDisplayed()
+        waitFor("Список пасек")
+        tap("Осмотр")
+        waitFor("Новый осмотр")
     }
 }

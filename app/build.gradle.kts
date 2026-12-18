@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.ksp)
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -28,6 +29,7 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -37,6 +39,12 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar)
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.recyclerview)
+    implementation(libs.lifecycle.compose)
+    implementation(libs.lifecycle.model)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

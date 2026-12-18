@@ -1,87 +1,180 @@
 package com.example.apiarymanager.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.apiarymanager.R
-import com.example.apiarymanager.ui.theme.ApiaryManagerTheme
+import com.example.apiarymanager.data.*
+import com.example.apiarymanager.data.Record
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-private enum class Section(val label: String, @param:DrawableRes val icon: Int) {
+private enum class Section(val label: String, val icon: Int) {
     Apiaries("Пасеки", R.drawable.ic_apiaries),
     Inspection("Осмотр", R.drawable.ic_inspection),
     Calendar("Календарь", R.drawable.ic_calendar),
     Statistics("Статистика", R.drawable.ic_statistics),
 }
 
-/**
- * Хранит выбранную вкладку и путь от пасеки до осмотра при пересоздании Activity.
- * У вложенной формы осмотра и формы на отдельной вкладке независимые черновики.
- */
+internal enum class Kind(val title: String) {
+    Apiary("Пасека"), Hive("Улей"), Inspection("Осмотр"), Event("Событие"), Harvest("Откачка мёда")
+}
+
+private fun Record.kind() = when (this) {
+    is Apiary -> Kind.Apiary
+    is Hive -> Kind.Hive
+    is Inspection -> Kind.Inspection
+    is Event -> Kind.Event
+    is Harvest -> Kind.Harvest
+}
+
+private fun Journal.find(kind: Kind?, id: Long): Record? = when (kind) {
+    Kind.Apiary -> apiaryById[id]
+    Kind.Hive -> hiveById[id]
+    Kind.Inspection -> inspections.find { it.id == id }
+    Kind.Event -> events.find { it.id == id }
+    Kind.Harvest -> harvests.find { it.id == id }
+    null -> null
+}
+
+/** Навигация хранит только ключи записей. Сами данные всегда берутся из текущего снимка Room. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ApiaryApp() {
+internal fun ApiaryApp(model: JournalViewModel) {
+    val loaded by model.journal.collectAsStateWithLifecycle()
+    val failed by model.failed.collectAsStateWithLifecycle()
+    val status by model.writeState.collectAsStateWithLifecycle()
+    val theme by model.theme.collectAsStateWithLifecycle()
     var section by rememberSaveable { mutableStateOf(Section.Apiaries) }
-    var apiaryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var hiveId by rememberSaveable { mutableStateOf<String?>(null) }
-    var inspectionFromHive by rememberSaveable { mutableStateOf(false) }
-    val apiary = demoApiaries.find { it.id == apiaryId }
-    val hive = demoHives.find { it.id == hiveId }
+    var apiaryId by rememberSaveable { mutableLongStateOf(0) }
+    var hiveId by rememberSaveable { mutableLongStateOf(0) }
+    var editor by rememberSaveable { mutableStateOf<Kind?>(null) }
+    var recordId by rememberSaveable { mutableLongStateOf(0) }
+    var initialDay by rememberSaveable { mutableLongStateOf(0) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val screenState = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val screenState = rememberSaveableStateHolder()
-
-    val isNested = section == Section.Apiaries && apiary != null
+    val busy = status != WriteState.Idle
+    val data = loaded
+    if (failed || data == null) {
+        Surface(Modifier.fillMaxSize()) {
+            Box(contentAlignment = Alignment.Center) {
+                if (failed) Button(onClick = model::load) { Text("Ошибка чтения. Повторить") }
+                else CircularProgressIndicator()
+            }
+        }
+        return
+    }
+    val apiary = data.apiaryById[apiaryId]
+    val hive = data.hiveById[hiveId]
+    val selected = data.find(editor, recordId)
+    val activeEditor = editor.takeUnless { deleting }
+    val nested = activeEditor != null || apiary != null
     val title = when {
-        inspectionFromHive || section == Section.Inspection -> "Новый осмотр"
-        section == Section.Apiaries && hive != null -> hive.name
-        isNested -> "Ульи пасеки"
+        activeEditor != null -> activeEditor.title
+        hive != null -> hive.name
+        apiary != null -> "Ульи пасеки"
+        section == Section.Inspection -> "Новый осмотр"
         else -> section.label
     }
 
-    fun goBack() {
+    fun back() {
+        if (busy) return
         when {
-            inspectionFromHive -> inspectionFromHive = false
-            section != Section.Apiaries -> section = Section.Apiaries
-            hiveId != null -> hiveId = null
-            else -> apiaryId = null
+            editor != null -> editor = null
+            hiveId != 0L -> hiveId = 0
+            apiaryId != 0L -> apiaryId = 0
+            else -> section = Section.Apiaries
         }
     }
 
-    fun completeInspection() {
-        if (inspectionFromHive) inspectionFromHive = false else section = Section.Apiaries
-        scope.launch { snackbar.showSnackbar("Форма осмотра заполнена") }
+    fun open(kind: Kind, id: Long = 0, day: Long = LocalDate.now().toEpochDay(), remove: Boolean = false) {
+        if (busy) return
+        recordId = id
+        initialDay = day
+        deleting = remove
+        editor = kind
+    }
+    fun edit(record: Record) = open(record.kind(), record.id)
+    fun remove(record: Record) = open(record.kind(), record.id, remove = true)
+
+    LaunchedEffect(status) {
+        if (status == WriteState.Idle || status == WriteState.Saving) return@LaunchedEffect
+        val message = when (status) {
+            WriteState.Failed -> "Не удалось изменить запись. Проверьте данные."
+            WriteState.Deleted -> {
+                if (editor == Kind.Hive) hiveId = 0
+                if (editor == Kind.Apiary) apiaryId = 0
+                editor = null
+                deleting = false
+                "Запись удалена"
+            }
+            else -> {
+                if (section == Section.Inspection) {
+                    screenState.removeState("inspection")
+                    section = Section.Apiaries
+                }
+                editor = null
+                "Запись сохранена"
+            }
+        }
+        model.acknowledge()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(message)
+        }
+    }
+    BackHandler(enabled = nested || section != Section.Apiaries || busy, onBack = ::back)
+
+    if (settings) {
+        AlertDialog(
+            onDismissRequest = { settings = false },
+            title = { Text("Тема оформления") },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        TextButton(onClick = { model.chooseTheme(mode) }, modifier = Modifier.fillMaxWidth()) {
+                            RadioButton(selected = theme == mode, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(mode.title)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { settings = false }) { Text("Готово") } },
+        )
     }
 
-    BackHandler(enabled = isNested || section != Section.Apiaries, onBack = ::goBack)
+    if (deleting && selected != null) {
+        val details = when (selected) {
+            is Apiary -> "Пасека «${selected.name}», все её ульи, осмотры, события и откачки будут удалены."
+            is Hive -> "${selected.name} и все его осмотры, события и откачки будут удалены."
+            is Entry -> "Удалить запись за ${formatDate(selected.day)}?"
+        }
+        AlertDialog(
+            onDismissRequest = { if (!busy) { deleting = false; editor = null } },
+            title = { Text("Удаление записи") },
+            text = { Text(details) },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = { model.write(selected, delete = true) }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { deleting = false; editor = null }) { Text("Отмена") }
+            },
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -89,68 +182,65 @@ internal fun ApiaryApp() {
             TopAppBar(
                 title = { Text(title, maxLines = 2) },
                 navigationIcon = {
-                    if (isNested) {
-                        IconButton(onClick = ::goBack) {
-                            Icon(painterResource(R.drawable.ic_back), contentDescription = "Назад")
-                        }
+                    if (nested) IconButton(onClick = ::back, enabled = !busy) {
+                        Icon(painterResource(R.drawable.ic_back), "Назад")
                     }
+                },
+                actions = {
+                    if (!nested) TextButton(onClick = { settings = true }) { Text("Тема") }
                 },
             )
         },
         bottomBar = {
-            if (!isNested) {
-                NavigationBar {
-                    Section.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = section == destination,
-                            onClick = { section = destination },
-                            icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                            label = {
-                                Text(
-                                    destination.label,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp),
-                                )
-                            },
-                            alwaysShowLabel = true,
-                        )
-                    }
+            if (!nested) NavigationBar {
+                Section.entries.forEach { destination ->
+                    NavigationBarItem(
+                        selected = section == destination,
+                        onClick = { section = destination },
+                        enabled = !busy,
+                        icon = { Icon(painterResource(destination.icon), null) },
+                        label = {
+                            Text(destination.label, maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp))
+                        },
+                    )
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            when (section) {
-                Section.Apiaries -> when {
-                    inspectionFromHive && hive != null -> InspectionScreen(hive.id, ::completeInspection)
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                when {
+                    activeEditor != null -> RecordEditor(
+                        activeEditor, data, selected, apiaryId, hiveId, initialDay, busy,
+                        onSave = { model.write(it) },
+                    )
+                    section == Section.Inspection -> screenState.SaveableStateProvider("inspection") {
+                        RecordEditor(
+                            Kind.Inspection, data, null, 0, 0, LocalDate.now().toEpochDay(), busy,
+                            onSave = { model.write(it) }, onApiaries = { section = Section.Apiaries },
+                        )
+                    }
+                    section == Section.Calendar -> screenState.SaveableStateProvider("calendar") {
+                        CalendarScreen(data, { open(Kind.Event, day = it) }, ::edit, ::remove) {
+                            if (!busy) model.write(it.copy(completed = !it.completed))
+                        }
+                    }
+                    section == Section.Statistics -> screenState.SaveableStateProvider("statistics") {
+                        StatisticsScreen(data)
+                    }
                     hive != null -> screenState.SaveableStateProvider("hive/${hive.id}") {
-                        HiveScreen(hive, onInspect = { inspectionFromHive = true })
+                        HiveScreen(data, hive, { open(it) }, ::edit, ::remove)
                     }
                     apiary != null -> screenState.SaveableStateProvider("apiary/${apiary.id}") {
-                        HivesScreen(apiary, onOpenHive = { hiveId = it })
+                        HivesScreen(data, apiary, { hiveId = it }, { open(Kind.Hive) }, ::edit, ::remove)
                     }
                     else -> screenState.SaveableStateProvider("apiaries") {
-                        ApiariesScreen(onOpenApiary = { apiaryId = it })
+                        ApiariesScreen(data, { apiaryId = it }, { open(Kind.Apiary) })
                     }
-                }
-                Section.Inspection -> screenState.SaveableStateProvider("inspection") {
-                    InspectionScreen(onComplete = ::completeInspection)
-                }
-                Section.Calendar -> screenState.SaveableStateProvider("calendar") {
-                    CalendarScreen()
-                }
-                Section.Statistics -> screenState.SaveableStateProvider("statistics") {
-                    StatisticsScreen()
                 }
             }
         }
     }
-}
-
-@Preview(showBackground = true, locale = "ru")
-@Composable
-private fun ApiaryAppPreview() {
-    ApiaryManagerTheme { ApiaryApp() }
 }
