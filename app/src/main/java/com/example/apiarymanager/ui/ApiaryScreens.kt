@@ -211,9 +211,13 @@ internal fun StatisticsScreen() {
         }
         Panel {
             Heading("Динамика силы семей")
-            Text("Май → июнь · оценка от 1 до 10")
+            Text("С мая по июнь · оценка от 1 до 10")
             demoHives.forEach { hive ->
-                MetricBar(hive.name, "${hive.previousStrength} → ${hive.strength}", hive.strength / 10f)
+                MetricBar(
+                    label = hive.name,
+                    value = "Май: ${hive.previousStrength}, июнь: ${hive.strength}",
+                    progress = hive.strength / 10f,
+                )
             }
         }
     }
