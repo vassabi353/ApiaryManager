@@ -138,7 +138,10 @@ class JournalRepository(private val database: JournalDatabase) {
             is Inspection -> require(record.strength in 1..10 &&
                 validFrames(requireNotNull(dao.frameLimit(record.hiveId)), record.brood, record.honey, record.pollen))
             is BeeFamily -> require(record.strength in 1..10)
-            is Event -> require(record.id != 0L || Work.find(record.workType) != null)
+            is Event -> {
+                require(record.id != 0L || Work.find(record.workType) != null)
+                require(!record.hasExpiredReminder())
+            }
             is Harvest -> require(record.grams > 0)
         }
         when (record) {
@@ -151,7 +154,7 @@ class JournalRepository(private val database: JournalDatabase) {
                     strength = dao.lockedStrength(record.id) ?: record.strength)) == 1)
             }
             is Inspection -> if (delete) dao.delete(record) else dao.save(record)
-            is Event -> if (delete) dao.delete(record) else dao.save(record.normalized())
+            is Event -> if (delete) dao.delete(record) else dao.save(record.compatibleFields().normalized())
             is Harvest -> if (delete) dao.delete(record) else dao.save(record)
         }
     }

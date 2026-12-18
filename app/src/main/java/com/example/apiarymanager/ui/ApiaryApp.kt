@@ -210,7 +210,6 @@ internal fun ApiaryApp(model: JournalViewModel) {
                 when {
                     activeEditor != null -> RecordEditor(
                         activeEditor, data, selected, apiaryId, hiveId, initialDay, busy,
-                        defaultMinutes = options.minutes,
                         notificationsEnabled = options.enabled && allowed,
                         openSettings = { settings = true },
                         onSave = { model.write(it) },
@@ -223,7 +222,13 @@ internal fun ApiaryApp(model: JournalViewModel) {
                     }
                     section == Section.Calendar -> screenState.SaveableStateProvider("calendar") {
                         CalendarScreen(data, { open(Kind.Event, day = it) }, ::edit, ::remove) {
-                            if (!busy) model.write(it.copy(completed = !it.completed))
+                            if (!busy) {
+                                val changed = it.copy(completed = !it.completed)
+                                if (changed.hasExpiredReminder()) {
+                                    edit(it)
+                                    scope.launch { snackbar.showSnackbar("Снимите отметку выполнения и измените или отключите напоминание.") }
+                                } else model.write(changed)
+                            }
                         }
                     }
                     section == Section.Statistics -> screenState.SaveableStateProvider("statistics") {

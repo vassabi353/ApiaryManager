@@ -8,6 +8,18 @@ import org.junit.Test
 
 class StatisticsTest {
     @Test
+    fun pastRemindersBlockOnlyUnfinishedEvents() {
+        val now = java.time.LocalDateTime.of(2026, 12, 18, 9, 0)
+        val event = Event(1, now.toLocalDate().toEpochDay(), "План", false, "", reminderMinutes = 540)
+        assertTrue(event.hasExpiredReminder(now))
+        assertTrue(event.copy(reminderMinutes = 539).hasExpiredReminder(now))
+        assertFalse(event.copy(reminderMinutes = 541).hasExpiredReminder(now))
+        assertFalse(event.copy(completed = true).hasExpiredReminder(now))
+        assertFalse(event.copy(reminderMinutes = null).hasExpiredReminder(now))
+        assertFalse(event.copy(day = event.day + 1).hasExpiredReminder(now))
+    }
+
+    @Test
     fun validateCoordinatesAndFrames() {
         listOf("91, 45", "-90.01 10", "0;181", "55,,37", "55.1", "12, 34, 56", "NaN, 30").forEach {
             assertFalse(it, validLocation(it))

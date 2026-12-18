@@ -23,7 +23,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-internal data class ReminderSettings(val enabled: Boolean, val minutes: Int,
+internal data class ReminderSettings(
+    val enabled: Boolean,
     val swarm: Boolean = true, val winter: Boolean = true,
 )
 
@@ -41,6 +42,7 @@ internal class Reminders(private val context: Context) {
         private const val CHANNEL = "planned_work"
         private const val ALARM = "com.example.apiarymanager.PLANNED_WORK"
         private const val PENDING = "scheduled_time"
+        private const val SEASON_MINUTES = 9 * 60
         private const val SEASON = 103
         private const val WORK = 101
         private const val TEST = 102
@@ -57,7 +59,6 @@ internal class Reminders(private val context: Context) {
 
     fun settings() = ReminderSettings(
         preferences.getBoolean("reminders", false),
-        preferences.getInt("minutes", 9 * 60),
         preferences.getBoolean("swarm", true),
         preferences.getBoolean("winter", true),
     )
@@ -65,7 +66,6 @@ internal class Reminders(private val context: Context) {
     fun configure(value: ReminderSettings) {
         preferences.edit {
             putBoolean("reminders", value.enabled)
-            putInt("minutes", value.minutes)
             putBoolean("swarm", value.swarm)
             putBoolean("winter", value.winter)
         }
@@ -93,6 +93,7 @@ internal class Reminders(private val context: Context) {
             alarms.cancel(alarm)
             preferences.edit { remove(PENDING) }
             alarms.cancel(alarmIntent(SEASON))
+            preferences.edit { remove("seasonWaiting") }
             notifications.cancelAll()
             return@withLock
         }
@@ -134,40 +135,64 @@ internal class Reminders(private val context: Context) {
     private suspend fun seasonal(options: ReminderSettings, clock: Clock,
                                  dao: com.example.apiarymanager.data.JournalDao) {
         val today = LocalDate.now(clock)
+        val day = today.toEpochDay()
         val year = today.year
+        val now = clock.millis()
         val active = mutableSetOf<String>()
         val delivered = preferences.getStringSet("seasonSent", emptySet()).orEmpty()
         val sent = mutableSetOf<String>()
-        fun alert(tag: String, title: String, text: String) {
-            active.add(tag)
-            if (tag in delivered || show(title, text, tag, SEASON)) sent.add(tag)
-        }
         val candidates = mutableListOf<Long>()
+        val waiting = mutableSetOf<String>()
+        val pending = preferences.getStringSet("seasonWaiting", emptySet()).orEmpty()
+        fun morning(date: Long) = trigger(date, SEASON_MINUTES, clock.zone)
+        fun schedule(tag: String, title: String, text: String, from: Long, endDay: Long) {
+            if (day >= endDay) return
+            if (tag in delivered) {
+                sent.add(tag)
+                active.add(tag)
+                candidates += morning(endDay)
+                return
+            }
+            // Запись, созданная после 09:00, ждёт следующего утра. Уже назначенный
+            // сигнал может опоздать из-за ограничений AlarmManager.
+            val planned = pending.firstOrNull { it.startsWith("$tag:") }
+                ?.substringAfter(':')?.toLongOrNull()?.takeIf { it in maxOf(day, from) until endDay }
+            val dueDay = planned ?: maxOf(from, if (now > morning(day)) day + 1 else day)
+            if (dueDay >= endDay) return
+            val due = morning(dueDay)
+            if (due > now) {
+                waiting.add("$tag:$dueDay")
+                candidates += due
+            } else if (show(title, text, tag, SEASON)) {
+                active.add(tag)
+                sent.add(tag)
+                candidates += morning(endDay)
+            }
+        }
         if (options.winter && dao.hives().isNotEmpty()) {
             val start = LocalDate.of(year, 9, 1)
-            val at = trigger(start.toEpochDay(), options.minutes, clock.zone)
-            if (clock.millis() >= at && today.monthValue in 9..11) {
-                alert("winter-$year", "Подготовка к зиме", "Запланируйте осеннюю проверку ульев и запасов корма.")
-            }
-            candidates += if (at > clock.millis()) at else
-                trigger(start.plusYears(1).toEpochDay(), options.minutes, clock.zone)
+            schedule("winter-$year", "Подготовка к зиме",
+                "Запланируйте осеннюю проверку ульев и запасов корма.",
+                start.toEpochDay(), LocalDate.of(year, 12, 1).toEpochDay())
+            schedule("winter-${year + 1}", "Подготовка к зиме",
+                "Запланируйте осеннюю проверку ульев и запасов корма.",
+                start.plusYears(1).toEpochDay(), LocalDate.of(year + 1, 12, 1).toEpochDay())
         }
         if (options.swarm) {
-            val day = today.toEpochDay()
             val peak = LocalDate.of(year, 5, 1).toEpochDay()
+            val end = LocalDate.of(year, 8, 1).toEpochDay()
             for (row in dao.swarmRisks(day)) {
-                if (today.monthValue in 5..7) {
-                    alert("swarm-${row.id}-${row.day}", "Признаки роения",
-                        "${row.apiary} · Улей № ${row.number}. Проверьте состояние семьи.")
-                    candidates += trigger(minOf(row.day + 14, LocalDate.of(year, 8, 1).toEpochDay()), 0, clock.zone)
-                } else if (day < peak && row.day + 14 > peak) {
-                    candidates += trigger(peak, options.minutes, clock.zone)
-                }
+                schedule("swarm-${row.id}-${row.day}", "Признаки роения",
+                    "${row.apiary} · Улей № ${row.number}. Проверьте состояние семьи.",
+                    maxOf(peak, row.day), minOf(row.day + 14, end))
             }
         }
         notifications.activeNotifications.filter { it.id == SEASON && it.tag !in active }
             .forEach { notifications.cancel(it.tag, SEASON) }
-        preferences.edit { putStringSet("seasonSent", sent) }
+        preferences.edit {
+            putStringSet("seasonSent", sent)
+            putStringSet("seasonWaiting", waiting)
+        }
         val next = candidates.minOrNull()
         val alarm = alarmIntent(SEASON)
         if (next == null) alarms.cancel(alarm)

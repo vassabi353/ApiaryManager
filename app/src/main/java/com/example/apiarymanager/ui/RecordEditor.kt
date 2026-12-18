@@ -24,12 +24,12 @@ internal fun RecordEditor(
     initialDay: Long,
     busy: Boolean,
     onSave: (Record) -> Unit,
-    defaultMinutes: Int = 540,
     notificationsEnabled: Boolean = false,
     openSettings: () -> Unit = {},
     onApiaries: (() -> Unit)? = null,
 ) {
-    val entry = original as? Entry
+    val event = (original as? Event)?.compatibleFields()
+    val entry = event ?: original as? Entry
     val id = original?.id ?: 0L
     var name by rememberSaveable { mutableStateOf(when (original) {
         is Apiary -> original.name
@@ -47,7 +47,7 @@ internal fun RecordEditor(
     var completed by rememberSaveable { mutableStateOf((original as? Event)?.completed ?: false) }
     val existingTime = (original as? Event)?.reminderMinutes
     var remind by rememberSaveable { mutableStateOf(existingTime != null) }
-    var minutes by rememberSaveable { mutableIntStateOf(existingTime ?: defaultMinutes) }
+    var minutes by rememberSaveable { mutableIntStateOf(existingTime ?: 9 * 60) }
     var honey by rememberSaveable {
         mutableStateOf((original as? Harvest)?.let { kilograms(it.grams) }.orEmpty())
     }
@@ -69,7 +69,7 @@ internal fun RecordEditor(
     var diseases by rememberSaveable { mutableStateOf((original as? Inspection)?.diseases.orEmpty()) }
     var swarmSigns by rememberSaveable { mutableStateOf((original as? Inspection)?.swarmSigns) }
     var workType by rememberSaveable { mutableStateOf((original as? Event)?.workType.orEmpty()) }
-    var quantity by rememberSaveable { mutableStateOf((original as? Event)?.quantity.orEmpty()) }
+    var quantity by rememberSaveable { mutableStateOf(event?.quantity.orEmpty()) }
     val work = Work.find(workType)
     val hasHistory = !data.strengths[hiveId].isNullOrEmpty()
     var waxGrams by rememberSaveable { mutableStateOf((original as? Harvest)?.waxGrams?.let(::kilograms).orEmpty()) }
@@ -104,12 +104,21 @@ internal fun RecordEditor(
                 !validFrames(limit, brood.toIntOrNull(), honeyFrames.toIntOrNull(), pollen.toIntOrNull()))
                 "Введите целые неотрицательные числа. Всего в улье до $limit рамок." else null
         }
-        Kind.Event -> if (work?.unit != null && quantity.isNotEmpty() && !validQuantity(quantity))
+        Kind.Event -> if (notes.length > 2000) "Сократите описание до 2000 символов." else if (work?.unit != null && quantity.isNotEmpty() && !validQuantity(quantity))
             "Введите положительное количество, до трёх знаков после запятой." else null
         Kind.Harvest -> if (waxGrams.isNotEmpty() && waxGrams != "0" && parseGrams(waxGrams) == null)
             "Укажите вес воска в кг или 0." else null
     }
-    val valid = extraError == null && when (kind) {
+    val checkTime = kind == Kind.Event && !completed && remind
+    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
+    LaunchedEffect(checkTime) {
+        while (checkTime) {
+            now = java.time.LocalDateTime.now()
+            kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
+    val expired = checkTime && !LocalDate.ofEpochDay(date).atTime(reminderTime(minutes)).isAfter(now)
+    val valid = !expired && extraError == null && when (kind) {
         Kind.Family -> hive != null && strength != null
         Kind.Apiary -> name.isNotBlank() && location.isNotBlank()
         Kind.Hive -> name.isNotBlank() && !duplicate && count != null
@@ -205,9 +214,8 @@ internal fun RecordEditor(
                             }
                             if (remind) {
                                 ReminderTimeButton("Время напоминания", minutes) { minutes = it }
-                                if (!LocalDate.ofEpochDay(date).atTime(reminderTime(minutes))
-                                        .isAfter(java.time.LocalDateTime.now())) {
-                                    ErrorText("Время уже прошло. Чтобы получить уведомление, выберите более позднее время или другую дату.")
+                                if (expired) {
+                                    ErrorText("Время уже прошло. Выберите будущее время или отключите напоминание.")
                                 }
                                 if (!notificationsEnabled) {
                                     Text("Уведомления отключены. Включите их, чтобы получать напоминания.")
@@ -220,7 +228,7 @@ internal fun RecordEditor(
                 }
                 Field(
                     if (kind == Kind.Inspection) "Заметки осмотра" else "Описание",
-                    notes, { notes = it }, limit = 2000, multiline = true,
+                    notes, { notes = it }, limit = maxOf(2000, notes.length), multiline = true,
                 )
             }
         }
@@ -251,7 +259,8 @@ internal fun RecordEditor(
                     Kind.Harvest -> Harvest(selectedId, date, requireNotNull(grams), notes.trim(), id,
                         if (waxGrams == "0") 0L else parseGrams(waxGrams), quality.clean())
                 }
-                onSave(record)
+                if (record is Event && record.hasExpiredReminder()) now = java.time.LocalDateTime.now()
+                else onSave(record)
             },
         ) { Text("Сохранить") }
     }

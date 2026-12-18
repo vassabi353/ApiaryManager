@@ -74,10 +74,7 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
                     }) { Text("Настройки Android") }
                 }
                 if (options.enabled && allowed) {
-                    ReminderTimeButton("По умолчанию", options.minutes) {
-                        model.configure(options.copy(minutes = it))
-                    }
-                    Text("Включайте напоминание в карточке события. Изменение времени по умолчанию не влияет на сохранённые события.")
+                    Text("Время работы выбирается в событии. Сезонные уведомления запланированы на 09:00.")
                     SeasonalOption("Признаки роения · май — июль", options.swarm) {
                         model.configure(options.copy(swarm = it))
                     }

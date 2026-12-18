@@ -16,6 +16,15 @@ internal enum class Work(val title: String, val label: String? = null, val unit:
 internal fun validQuantity(value: String) =
     value.matches(Regex("[0-9]{1,6}([.,][0-9]{1,3})?")) && value.any { it in '1'..'9' }
 
+/** Сохраняет старое значение в описании, если перевести единицы без догадок нельзя. */
+internal fun Event.compatibleFields(): Event {
+    val expected = Work.find(workType)?.unit
+    if (quantity == null || expected != null && (unit == null || unit == expected)) return this
+    val detail = "Прежнее количество · $quantity ${unit.orEmpty()}".trim()
+    return copy(notes = listOf(notes, detail).filter { it.isNotBlank() }.joinToString("\n"),
+        quantity = null, unit = null)
+}
+
 internal fun Event.normalized(): Event {
     val type = Work.find(workType)
     val amount = quantity?.takeIf { type?.unit != null && it.isNotBlank() }
@@ -46,3 +55,7 @@ internal fun validLocation(value: String): Boolean {
     if (text.any(Char::isDigit) && Regex("""(?i)[+\-.\d,;\s°NSEW]+""").matches(text)) return false
     return !Regex("""(?i)^[+-]?(?:\d+(?:\.\d+)?|NaN|Infinity)\s*[,;]""").containsMatchIn(text)
 }
+
+internal fun Event.hasExpiredReminder(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Boolean =
+    !completed && reminderMinutes != null &&
+        !java.time.LocalDate.ofEpochDay(day).atTime(reminderMinutes / 60, reminderMinutes % 60).isAfter(now)

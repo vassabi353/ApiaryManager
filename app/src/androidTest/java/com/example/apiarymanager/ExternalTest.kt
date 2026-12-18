@@ -43,6 +43,8 @@ class ExternalTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val reminders = Reminders(context)
         val previous = reminders.settings()
+        val legacy = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val previousMinutes = legacy.getInt("minutes", -1)
         val config = SupportSQLiteOpenHelper.Configuration.builder(context)
             .callback(object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -52,7 +54,8 @@ class ExternalTest {
                 override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
             }).build()
         try {
-            reminders.configure(ReminderSettings(true, 485))
+            legacy.edit().putInt("minutes", 485).apply()
+            reminders.configure(ReminderSettings(true))
             FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
                 val db = helper.writableDatabase
                 JournalDatabase.migrateReminders(context).migrate(db)
@@ -64,6 +67,9 @@ class ExternalTest {
                 }
             }
         } finally {
+            legacy.edit().apply {
+                if (previousMinutes == -1) remove("minutes") else putInt("minutes", previousMinutes)
+            }.apply()
             reminders.configure(previous)
         }
     }
@@ -84,23 +90,30 @@ class ExternalTest {
         dao.save(Apiary(name, "Запад"))
         val apiary = dao.apiaries().single { it.name == name }
         try {
-            val options = ReminderSettings(true, 600)
+            val options = ReminderSettings(true)
             reminders.configure(options)
             dao.save(Hive(apiary.id, "1", "Рута", 12))
             val hive = dao.hives().single { it.apiaryId == apiary.id }
             val summer = LocalDate.of(2030, 6, 8)
             val zoneForSeason = ZoneId.systemDefault()
-            suspend fun checkSeason(date: LocalDate, prefix: String, expected: Boolean) {
-                val clock = Clock.fixed(date.atTime(12, 0).atZone(zoneForSeason).toInstant(), zoneForSeason)
+            suspend fun checkSeason(date: LocalDate, prefix: String, expected: Boolean, hour: Int = 9) {
+                val clock = Clock.fixed(date.atTime(hour, 0).atZone(zoneForSeason).toInstant(), zoneForSeason)
                 reminders.refresh(clock = clock)
                 withTimeout(5000) {
                     while (manager.activeNotifications.any { it.tag?.startsWith(prefix) == true } != expected) delay(50)
                 }
             }
             dao.save(Inspection(hive.id, summer.toEpochDay(), 7, "", swarmSigns = true))
+            checkSeason(summer, "swarm-", false, 8)
             checkSeason(summer, "swarm-", true)
             dao.save(Inspection(hive.id, summer.plusDays(1).toEpochDay(), 7, "", swarmSigns = false))
             checkSeason(summer.plusDays(1), "swarm-", false)
+            val afternoon = summer.plusDays(2)
+            dao.save(Inspection(hive.id, afternoon.toEpochDay(), 7, "", swarmSigns = true))
+            checkSeason(afternoon, "swarm-", false, 14)
+            checkSeason(afternoon.plusDays(1), "swarm-", false, 8)
+            checkSeason(afternoon.plusDays(1), "swarm-", true)
+            checkSeason(LocalDate.of(2030, 9, 1), "winter-", false, 8)
             checkSeason(LocalDate.of(2030, 9, 1), "winter-", true)
             reminders.configure(options.copy(winter = false))
             checkSeason(LocalDate.of(2030, 9, 1), "winter-", false)
