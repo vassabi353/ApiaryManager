@@ -10,6 +10,45 @@ import java.util.UUID
 
 class JournalTest {
     @Test
+    fun rulesSurviveWritesAndRecalculateHistory() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val repo = JournalRepository(db)
+            val dao = db.dao()
+            dao.save(Apiary("Лес", "Москва", 1))
+            dao.insertHive(Hive(1, "7", "Рута", 10, 1))
+            repo.write(BeeFamily(1, 4, queenCode = "Q", queenPresent = true), false)
+            val family = dao.families().single()
+            assertTrue(runCatching { repo.write(BeeFamily(1, 3), false) }.isFailure)
+            assertTrue(runCatching { repo.write(Inspection(1, 10, 7, "", brood = 6, honey = 5), false) }.isFailure)
+            repo.write(Inspection(1, 20, 7, "", brood = 6, honey = 4), false)
+            repo.write(Inspection(1, 10, 5, ""), false)
+            repo.write(family.copy(strength = 2, queenPresent = false, queenMonths = 12), false)
+            val saved = dao.families().single()
+            assertNull(saved.queenMonths)
+            assertNull(saved.queenCode)
+            assertEquals(4, saved.strength)
+            assertEquals(7, repo.snapshot().currentStrength(1))
+            val recent = dao.inspections().single { it.day == 20L }
+            repo.write(recent.copy(strength = 9), false)
+            assertEquals(9, repo.snapshot().currentStrength(1))
+            repo.write(recent, true)
+            assertEquals(5, repo.snapshot().currentStrength(1))
+            repo.write(dao.inspections().single(), true)
+            assertEquals(4, repo.snapshot().currentStrength(1))
+            repo.write(Event(1, 20, "Откачка", false, "", workType = "Откачка", quantity = "7"), false)
+            assertTrue(repo.snapshot().totals.isEmpty())
+            repo.write(Harvest(1, 12, 1500, ""), false)
+            val harvest = dao.harvests().single()
+            repo.write(harvest.copy(grams = 2000), false)
+            assertEquals(2000L, repo.snapshot().totals[1])
+            repo.write(harvest, true)
+            assertTrue(repo.snapshot().totals.isEmpty())
+        } finally { db.close() }
+    }
+
+    @Test
     fun upgradeOldJournals() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         for (version in 1..2) {

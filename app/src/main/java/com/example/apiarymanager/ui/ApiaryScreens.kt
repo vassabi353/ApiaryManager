@@ -71,7 +71,7 @@ internal fun HiveScreen(
     data: Journal, hive: Hive, add: (Kind) -> Unit, edit: (Record) -> Unit, delete: (Record) -> Unit,
 ) {
     val family = data.familyByHive[hive.id]
-    val strength = data.strengths[hive.id]?.firstOrNull()?.strength
+    val strength = data.currentStrength(hive.id)
     RecordList(data.history.filter { it.hiveId == hive.id }, "История пока пуста.", header = {
         Panel {
             Heading(data.apiaryById[hive.apiaryId]?.name.orEmpty())
@@ -79,7 +79,7 @@ internal fun HiveScreen(
             hive.material?.let { Text("Материал · $it") }
             hive.condition?.let { Text("Состояние · $it") }
             hive.installed?.let { Text("Установлен · ${formatDate(it)}") }
-            if (strength != null) MetricBar("Последний осмотр", "$strength из 10", strength / 10f)
+            if (strength != null) MetricBar("Сила семьи", "$strength из 10", strength / 10f)
             Actions({ edit(hive) }, { delete(hive) })
         }
         Button(onClick = { add(Kind.Inspection) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить осмотр") }
@@ -89,13 +89,15 @@ internal fun HiveScreen(
             OutlinedButton(onClick = { add(Kind.Family) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить семью") }
         } else Panel {
             Heading("Пчелиная семья")
-            MetricBar("Сила семьи", "${family.strength} из 10", family.strength / 10f)
+            strength?.let { MetricBar("Сила семьи", "$it из 10", it / 10f) }
             family.breed?.let { Text("Порода · $it") }
             family.temperament?.let { Text("Миролюбивость · $it") }
             family.queenPresent?.let { Text(if (it) "Матка есть" else "Матки нет") }
-            family.queenCode?.let { Text("Идентификатор матки · $it") }
-            family.queenColor?.let { Text("Цвет матки · $it") }
-            family.queenMonths?.let { Text("Возраст матки · $it мес.") }
+            if (family.queenPresent == true) {
+                family.queenCode?.let { Text("Идентификатор матки · $it") }
+                family.queenColor?.let { Text("Цвет матки · $it") }
+                family.queenMonths?.let { Text("Возраст матки · $it мес.") }
+            }
             Actions({ edit(family) }, { delete(family) })
         }
         Heading("История осмотров и событий")
@@ -130,7 +132,9 @@ internal fun EntryCard(
             is Event -> {
                 Heading(entry.title)
                 entry.workType?.let { Text("Тип работы · $it") }
-                entry.quantity?.let { Text("Количество · $it ${entry.unit.orEmpty()}") }
+                val work = Work.find(entry.workType)
+                if (work?.unit != null && entry.quantity != null)
+                    Text("${work.label} · ${entry.quantity} ${entry.unit ?: work.unit}")
                 Text(if (entry.completed) "Выполнено" else "Запланировано")
                 if (!entry.completed) entry.reminderMinutes?.let {
                     Text("Напоминание · ${reminderTime(it)}")
@@ -185,7 +189,7 @@ internal fun StatisticsScreen(data: Journal) {
             if (data.strengths.isEmpty() && data.families.isEmpty()) Text("Оцените силу семьи при осмотре.")
             data.hives.forEach { hive ->
                 val measurements = data.strengths[hive.id].orEmpty()
-                val latest = measurements.firstOrNull()?.strength ?: data.familyByHive[hive.id]?.strength ?: return@forEach
+                val latest = data.currentStrength(hive.id) ?: return@forEach
                 MetricBar(data.label(hive), "$latest из 10", latest / 10f)
                 if (measurements.isEmpty()) Text("По карточке семьи. Для сравнения добавьте осмотры.")
                 measurements.take(2).forEach { inspection ->

@@ -46,6 +46,7 @@ data class Hive(
 )
 data class BeeFamily(
     val hiveId: Long,
+    /** Начальная оценка, которая остаётся после удаления всех осмотров. */
     val strength: Int,
     @PrimaryKey(autoGenerate = true) override val id: Long = 0,
     val queenCode: String? = null,
@@ -128,6 +129,9 @@ data class Journal(
     val history = (inspections + events + harvests).sortedByDescending { it.day }
     val strengths = inspections.sortedWith(compareByDescending<Inspection> { it.day }.thenByDescending { it.id })
         .groupBy { it.hiveId }
+    fun currentStrength(hiveId: Long): Int? =
+        strengths[hiveId]?.firstOrNull()?.strength ?: familyByHive[hiveId]?.strength
+
     val totals = harvests.groupingBy { it.hiveId }.fold(0L) { total, harvest -> total + harvest.grams }
 
     fun label(hive: Hive) = "${hive.name} · ${apiaryById[hive.apiaryId]?.name.orEmpty()}"

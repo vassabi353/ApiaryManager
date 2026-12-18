@@ -8,6 +8,36 @@ import org.junit.Test
 
 class StatisticsTest {
     @Test
+    fun validateCoordinatesAndFrames() {
+        listOf("91, 45", "-90.01 10", "0;181", "55,,37", "55.1", "12, 34, 56", "NaN, 30").forEach {
+            assertFalse(it, validLocation(it))
+        }
+        listOf("55.75, 37.62", "-90;180", "+90 -180", "Москва, ул. Садовая, 7").forEach {
+            assertTrue(it, validLocation(it))
+        }
+        assertFalse(validFrames(10, -1, null, null))
+        assertFalse(validFrames(10, 4, 5, 2))
+        assertTrue(validFrames(10, 6, null, 4))
+    }
+
+    @Test
+    fun familyAndEventRules() {
+        val family = BeeFamily(1, 8, queenCode = "A", queenColor = "Белый", queenMonths = 12, breed = "Карника")
+        for (present in listOf(null, false, true)) {
+            val saved = family.copy(queenPresent = present).normalized()
+            assertEquals(present == true, saved.queenCode != null)
+            assertEquals(present == true, saved.queenColor != null)
+            assertEquals(present == true, saved.queenMonths != null)
+            assertEquals("Карника", saved.breed)
+        }
+        for (work in Work.entries) {
+            val event = Event(1, 10, work.title, false, "", workType = work.title, quantity = "1,5").normalized()
+            assertEquals(work.unit, event.unit)
+            assertEquals(if (work.unit == null) null else "1,5", event.quantity)
+        }
+    }
+
+    @Test
     fun emptyJournalAndZeroWeight() {
         val journal = Journal(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         assertTrue(journal.strengths.isEmpty())

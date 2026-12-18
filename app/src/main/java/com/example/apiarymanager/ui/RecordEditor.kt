@@ -70,7 +70,8 @@ internal fun RecordEditor(
     var swarmSigns by rememberSaveable { mutableStateOf((original as? Inspection)?.swarmSigns) }
     var workType by rememberSaveable { mutableStateOf((original as? Event)?.workType.orEmpty()) }
     var quantity by rememberSaveable { mutableStateOf((original as? Event)?.quantity.orEmpty()) }
-    var unit by rememberSaveable { mutableStateOf((original as? Event)?.unit ?: "кг") }
+    val work = Work.find(workType)
+    val hasHistory = !data.strengths[hiveId].isNullOrEmpty()
     var waxGrams by rememberSaveable { mutableStateOf((original as? Harvest)?.waxGrams?.let(::kilograms).orEmpty()) }
     var quality by rememberSaveable { mutableStateOf((original as? Harvest)?.quality.orEmpty()) }
     val hive = data.hiveById[selectedId]
@@ -83,17 +84,27 @@ internal fun RecordEditor(
     val today = LocalDate.now().toEpochDay()
     val extraError = when (kind) {
         Kind.Apiary -> when {
+            location.isNotBlank() && !validLocation(location) ->
+                "Укажите адрес или координаты. Широта от −90 до 90, долгота от −180 до 180."
             elevation.isNotEmpty() && elevation.toIntOrNull() !in -500..9000 -> "Укажите высоту от −500 до 9000 м."
             (founded ?: today) > today -> "Дата основания не может быть в будущем."
             else -> null
         }
-        Kind.Hive -> if ((installed ?: today) > today) "Улей ещё не установлен. Проверьте дату." else null
-        Kind.Family -> if (queenMonths.isNotEmpty() && queenMonths.toIntOrNull() !in 0..240)
+        Kind.Hive -> when {
+            (installed ?: today) > today -> "Улей ещё не установлен. Проверьте дату."
+            count != null && data.inspections.any { it.hiveId == id && !validFrames(count, it.brood, it.honey, it.pollen) } ->
+                "В осмотрах указано больше рамок. Проверьте количество."
+            else -> null
+        }
+        Kind.Family -> if (queenPresent == true && queenMonths.isNotEmpty() && queenMonths.toIntOrNull() !in 0..240)
             "Введите возраст в месяцах от 0 до 240." else null
-        Kind.Inspection -> if (listOf(brood, honeyFrames, pollen).any {
-                it.isNotEmpty() && it.toIntOrNull() !in 0..(hive?.frames ?: 999)
-            }) "Количество рамок каждого вида должно быть от 0 до ${hive?.frames ?: 999}." else null
-        Kind.Event -> if (quantity.isNotEmpty() && parseGrams(quantity) == null)
+        Kind.Inspection -> {
+            val limit = hive?.frames ?: 999
+            if (listOf(brood, honeyFrames, pollen).any { it.isNotEmpty() && it.toIntOrNull() == null } ||
+                !validFrames(limit, brood.toIntOrNull(), honeyFrames.toIntOrNull(), pollen.toIntOrNull()))
+                "Введите целые неотрицательные числа. Всего в улье до $limit рамок." else null
+        }
+        Kind.Event -> if (work?.unit != null && quantity.isNotEmpty() && !validQuantity(quantity))
             "Введите положительное количество, до трёх знаков после запятой." else null
         Kind.Harvest -> if (waxGrams.isNotEmpty() && waxGrams != "0" && parseGrams(waxGrams) == null)
             "Укажите вес воска в кг или 0." else null
@@ -102,7 +113,7 @@ internal fun RecordEditor(
         Kind.Family -> hive != null && strength != null
         Kind.Apiary -> name.isNotBlank() && location.isNotBlank()
         Kind.Hive -> name.isNotBlank() && !duplicate && count != null
-        Kind.Event -> hive != null && name.isNotBlank()
+        Kind.Event -> hive != null && name.isNotBlank() && (original != null || work != null)
         Kind.Inspection -> hive != null && strength != null && !future
         Kind.Harvest -> hive != null && grams != null && !future
     }
@@ -130,14 +141,22 @@ internal fun RecordEditor(
             }
             Kind.Family -> {
                 Heading(hive?.let(data::label).orEmpty())
-                Choice(strength?.let { "Сила семьи · $it из 10" } ?: "Оценить силу семьи",
-                    (1..10).toList(), { "$it из 10" }) { strength = it }
+                if (original == null || !hasHistory) {
+                    Choice(strength?.let { "Начальная сила · $it из 10" } ?: "Начальная сила семьи",
+                        (1..10).toList(), { "$it из 10" }) { strength = it }
+                }
+                if (hasHistory) {
+                    Text("Текущая сила · ${data.currentStrength(hiveId)} из 10")
+                    Text("Чтобы обновить оценку, добавьте осмотр.")
+                }
                 Field("Порода", breed, { breed = it })
                 Field("Миролюбивость", temperament, { temperament = it })
                 Flag("Наличие матки", queenPresent) { queenPresent = it }
-                Field("Идентификатор матки", queenCode, { queenCode = it })
-                Field("Цвет матки", queenColor, { queenColor = it })
-                Field("Возраст матки, мес.", queenMonths, { queenMonths = it }, KeyboardType.Number, 3)
+                if (queenPresent == true) {
+                    Field("Идентификатор матки", queenCode, { queenCode = it })
+                    Field("Цвет матки", queenColor, { queenColor = it })
+                    Field("Возраст матки, мес.", queenMonths, { queenMonths = it }, KeyboardType.Number, 3)
+                }
             }
             else -> {
                 if (data.hives.isEmpty()) {
@@ -160,7 +179,18 @@ internal fun RecordEditor(
                         if (honey.isNotEmpty() && grams == null) ErrorText("Укажите положительный вес с точностью до грамма.")
                     }
                     Kind.Event -> {
+                        Choice(work?.let { "Тип работы · ${it.title}" } ?: "Выберите тип работы",
+                            Work.entries.toList(), { it.title }) { selected ->
+                            if (work != selected) {
+                                if (name.isBlank() || name == workType) name = selected.title
+                                workType = selected.title
+                                quantity = ""
+                            }
+                        }
                         Field("Название события", name, { name = it })
+                        if (work?.unit != null) {
+                            Field("${work.label}, ${work.unit}", quantity, { quantity = it }, KeyboardType.Decimal, 10)
+                        }
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Checkbox(checked = completed, onCheckedChange = { completed = it })
                             Text("Выполнено")
@@ -202,17 +232,6 @@ internal fun RecordEditor(
             Field("Болезни и вредители", diseases, { diseases = it }, limit = 500, multiline = true)
             Flag("Признаки роения", swarmSigns) { swarmSigns = it }
         }
-        if (kind == Kind.Event) {
-            Choice("Тип работы · ${workType.ifBlank { "Не указан" }}",
-                listOf("Подкормка", "Обработка", "Откачка", "Замена матки", "Кочёвка", "Другое"),
-                { it }) {
-                workType = it
-                if (name.isBlank()) name = it
-                unit = if (it == "Обработка") "мл" else "кг"
-            }
-            Field("Количество", quantity, { quantity = it }, KeyboardType.Decimal, 10)
-            Choice("Единица · $unit", listOf("кг", "мл"), { it }) { unit = it }
-        }
         if (extraError != null) ErrorText(extraError)
         Button(
             enabled = valid && !busy,
@@ -222,13 +241,13 @@ internal fun RecordEditor(
                     Kind.Apiary -> Apiary(name.trim(), location.trim(), id, elevation.toIntOrNull(), founded)
                     Kind.Hive -> Hive(apiaryId, name.trim(), type, requireNotNull(count), id, material.clean(), condition.clean(), installed)
                     Kind.Family -> BeeFamily(hiveId, requireNotNull(strength), id, queenCode.clean(),
-                        queenColor.clean(), breed.clean(), queenPresent, queenMonths.toIntOrNull(), temperament.clean())
+                        queenColor.clean(), breed.clean(), queenPresent, queenMonths.toIntOrNull(), temperament.clean()).normalized()
                     Kind.Inspection -> Inspection(selectedId, date, requireNotNull(strength), notes.trim(), id,
                         queenSeen, brood.toIntOrNull(), honeyFrames.toIntOrNull(), pollen.toIntOrNull(), diseases.clean(),
                         swarmSigns, (original as? Inspection)?.photoUri)
                     Kind.Event -> Event(selectedId, date, name.trim(), completed, notes.trim(), id,
                         reminderMinutes = minutes.takeIf { remind },
-                        workType = workType.clean(), quantity = quantity.clean(), unit = unit.takeIf { quantity.isNotEmpty() })
+                        workType = workType.clean(), quantity = quantity.clean()).normalized()
                     Kind.Harvest -> Harvest(selectedId, date, requireNotNull(grams), notes.trim(), id,
                         if (waxGrams == "0") 0L else parseGrams(waxGrams), quality.clean())
                 }

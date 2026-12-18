@@ -23,6 +23,7 @@ internal sealed interface Weather {
 /** Запрашивает только указанное пользователем место, без доступа к GPS устройства. */
 internal class WeatherRepository(private val request: (String) -> JSONObject = ::getJson) {
     suspend fun forecast(location: String): Weather = withContext(Dispatchers.IO) {
+        if (!validLocation(location)) return@withContext Weather.Error("Проверьте координаты пасеки.")
         val coords = coordinates(location)
         val place: String
         val latitude: Double
@@ -59,14 +60,6 @@ internal class WeatherRepository(private val request: (String) -> JSONObject = :
         }
         Weather.Forecast(place, days)
     }
-}
-
-internal fun coordinates(input: String): Pair<Double, Double>? {
-    val parts = input.trim().split(Regex("[,;\\s]+"))
-    if (parts.size != 2) return null
-    val lat = parts[0].toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
-    val lon = parts[1].toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
-    return lat to lon
 }
 
 private fun getJson(url: String): JSONObject {

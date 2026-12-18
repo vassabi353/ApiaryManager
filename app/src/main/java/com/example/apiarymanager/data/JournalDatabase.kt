@@ -38,6 +38,14 @@ interface JournalDao {
     }
     @Delete suspend fun delete(value: Hive)
 
+    @Query("SELECT frames FROM Hive WHERE id=:id")
+    suspend fun frameLimit(id: Long): Int?
+    @Query("""SELECT COALESCE(MAX(COALESCE(brood,0)+COALESCE(honey,0)+COALESCE(pollen,0)),0)
+        FROM Inspection WHERE hiveId=:id""")
+    suspend fun requiredFrames(id: Long): Int
+    @Query("SELECT strength FROM BeeFamily WHERE id=:id AND EXISTS (SELECT 1 FROM Inspection WHERE hiveId=BeeFamily.hiveId)")
+    suspend fun lockedStrength(id: Long): Int?
+
     @Query("SELECT * FROM BeeFamily ORDER BY id")
     suspend fun families(): List<BeeFamily>
     @Insert suspend fun addFamily(value: BeeFamily)
@@ -123,17 +131,27 @@ class JournalRepository(private val database: JournalDatabase) {
         Journal(dao.apiaries(), dao.hives(), dao.inspections(), dao.events(), dao.harvests(), dao.families())
     }
 
-    suspend fun write(record: Record, delete: Boolean) {
+    suspend fun write(record: Record, delete: Boolean) = database.withTransaction {
+        if (!delete) when (record) {
+            is Apiary -> require(validLocation(record.location))
+            is Hive -> require(record.frames in 1..999 && record.frames >= dao.requiredFrames(record.id))
+            is Inspection -> require(record.strength in 1..10 &&
+                validFrames(requireNotNull(dao.frameLimit(record.hiveId)), record.brood, record.honey, record.pollen))
+            is BeeFamily -> require(record.strength in 1..10)
+            is Event -> require(record.id != 0L || Work.find(record.workType) != null)
+            is Harvest -> require(record.grams > 0)
+        }
         when (record) {
             is Apiary -> if (delete) dao.delete(record) else dao.save(record)
             is Hive -> if (delete) dao.delete(record) else dao.save(record)
             is BeeFamily -> when {
                 delete -> dao.delete(record)
-                record.id == 0L -> dao.addFamily(record)
-                else -> check(dao.updateFamily(record) == 1)
+                record.id == 0L -> dao.addFamily(record.normalized())
+                else -> check(dao.updateFamily(record.normalized().copy(
+                    strength = dao.lockedStrength(record.id) ?: record.strength)) == 1)
             }
             is Inspection -> if (delete) dao.delete(record) else dao.save(record)
-            is Event -> if (delete) dao.delete(record) else dao.save(record)
+            is Event -> if (delete) dao.delete(record) else dao.save(record.normalized())
             is Harvest -> if (delete) dao.delete(record) else dao.save(record)
         }
     }
