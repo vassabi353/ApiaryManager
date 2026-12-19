@@ -2,7 +2,8 @@ package com.example.apiarymanager.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -172,13 +173,19 @@ private fun ListCard(title: String, subtitle: String, onClick: () -> Unit) {
 
 @Composable
 internal fun StatisticsScreen(data: Journal) {
-    val maximum = data.totals.values.maxOrNull() ?: 0L
+    var apiaryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var order by rememberSaveable { mutableStateOf(HiveOrder.NUMBER) }
+    val selected = data.apiaryById[apiaryId]?.id
+    LaunchedEffect(selected) { if (selected == null) apiaryId = null }
+    val (hives, total, maximum) = remember(data, selected, order) { data.statistics(selected, order) }
     ScreenColumn {
+        ApiaryFilter(data, selected) { apiaryId = it }
+        Choice("Сортировка · ${order.title}", HiveOrder.entries.toList(), { it.title }) { order = it }
         Panel {
             Heading("Медопродуктивность по ульям")
-            Text("Всего собрано ${kilograms(data.totals.values.sum())} кг")
-            if (data.hives.isEmpty()) Text("Добавьте улей и запишите откачку.")
-            data.hives.forEach { hive ->
+            Text("Всего собрано ${kilograms(total)} кг")
+            if (hives.isEmpty()) Text("Добавьте улей и запишите откачку.")
+            hives.forEach { hive ->
                 val grams = data.totals[hive.id] ?: 0L
                 val fraction = if (maximum == 0L) 0f else grams.toFloat() / maximum
                 MetricBar(data.label(hive), "${kilograms(grams)} кг", fraction)
@@ -186,8 +193,8 @@ internal fun StatisticsScreen(data: Journal) {
         }
         Panel {
             Heading("Динамика силы семей")
-            if (data.strengths.isEmpty() && data.families.isEmpty()) Text("Оцените силу семьи при осмотре.")
-            data.hives.forEach { hive ->
+            if (hives.none { data.currentStrength(it.id) != null }) Text("Оцените силу семьи при осмотре.")
+            hives.forEach { hive ->
                 val measurements = data.strengths[hive.id].orEmpty()
                 val latest = data.currentStrength(hive.id) ?: return@forEach
                 MetricBar(data.label(hive), "$latest из 10", latest / 10f)

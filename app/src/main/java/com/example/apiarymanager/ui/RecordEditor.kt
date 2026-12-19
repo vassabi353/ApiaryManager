@@ -292,22 +292,6 @@ private fun Field(
     )
 }
 
-@Composable
-private fun <T> Choice(label: String, items: List<T>, display: (T) -> String, onSelect: (T) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { value ->
-                DropdownMenuItem(text = { Text(display(value)) }, onClick = {
-                    expanded = false
-                    onSelect(value)
-                })
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateField(day: Long, onSelect: (Long) -> Unit) {

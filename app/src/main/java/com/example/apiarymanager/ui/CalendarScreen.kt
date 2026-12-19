@@ -16,6 +16,8 @@ import com.example.apiarymanager.R
 import com.example.apiarymanager.data.Event
 import com.example.apiarymanager.data.Journal
 import com.example.apiarymanager.data.Record
+import com.example.apiarymanager.data.Work
+import com.example.apiarymanager.data.Hive
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -30,7 +32,21 @@ internal fun CalendarScreen(
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val month = LocalDate.ofEpochDay(start)
     val end = start + month.lengthOfMonth()
-    val entries = data.history.filter { it.day in start until end }.sortedBy { it.day }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var type by rememberSaveable { mutableStateOf<String?>(null) }
+    var status by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var apiaryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var hiveId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val apiary = data.apiaryById[apiaryId]
+    val hive = data.hiveById[hiveId]?.takeIf { apiary == null || it.apiaryId == apiary.id }
+    LaunchedEffect(apiaryId, hiveId, data) {
+        if (apiary == null) apiaryId = null
+        if (hive == null) hiveId = null
+    }
+    val filters = CalendarFilters(type, status, apiary?.id, hive?.id)
+    val entries = remember(data, start, filters) {
+        data.history.filter { it.day in start until end && filters.matches(it, data) }.sortedBy { it.day }
+    }
     val marked = entries.map { it.day }.toSet()
     val visible = entries.filter { selected == null || it.day == selected }
 
@@ -39,7 +55,9 @@ internal fun CalendarScreen(
         selected = null
     }
 
-    RecordList(visible, "За выбранный период записей нет.", header = {
+    val empty = if (filters.count == 0) "За выбранный период записей нет."
+        else "За этот период нет записей с выбранными фильтрами."
+    RecordList(visible, empty, header = {
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { move(-1) }, enabled = start > LocalDate.of(1900, 1, 1).toEpochDay()) {
@@ -96,7 +114,48 @@ internal fun CalendarScreen(
                 }
             }
         }
-        Heading(selected?.let(::formatDate) ?: "Записи за месяц")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Heading(selected?.let(::formatDate) ?: "Записи за месяц") }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(when {
+                    expanded -> "Скрыть фильтры"
+                    filters.count > 0 -> "Фильтры · ${filters.count}"
+                    else -> "Фильтры"
+                })
+            }
+        }
+        if (expanded) Panel {
+            val types = Work.entries.map { it.title } + listOf(NO_TYPE, INSPECTION, HARVEST)
+            Choice(type?.let { "Тип · $it" } ?: "Все типы", listOf(null) + types, { it ?: "Все типы" }) {
+                type = it
+                if (it == INSPECTION || it == HARVEST) status = null
+            }
+            if (type != INSPECTION && type != HARVEST) {
+                val statuses = mapOf(null to "Все статусы", false to "Запланированные", true to "Выполненные")
+                Choice(statuses.getValue(status), statuses.keys.toList(), { statuses.getValue(it) }) { status = it }
+            }
+            ApiaryFilter(data, apiary?.id) { id ->
+                if (id != null && hive?.apiaryId != id) hiveId = null
+                apiaryId = id
+            }
+            val hives = data.hives.filter { apiary == null || it.apiaryId == apiary.id }
+            val label = { item: Hive ->
+                if (apiary == null) data.label(item) else item.name
+            }
+            Choice(hive?.let(label) ?: "Все ульи", listOf(null) + hives, { it?.let(label) ?: "Все ульи" }) {
+                hiveId = it?.id
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Записей · ${visible.size}", Modifier.weight(1f))
+                TextButton(enabled = filters.count > 0, onClick = {
+                    type = null
+                    status = null
+                    apiaryId = null
+                    hiveId = null
+                }) { Text("Сбросить фильтры") }
+            }
+        }
         if (selected != null) TextButton(onClick = { selected = null }) { Text("Показать весь месяц") }
         if (data.hives.isEmpty()) Text("Для планирования добавьте улей в разделе «Пасеки».")
         else Button(
