@@ -1,6 +1,11 @@
 package com.example.apiarymanager.ui
 
 import android.app.Application
+import android.net.Uri
+import com.example.apiarymanager.data.FileSync
+import com.example.apiarymanager.data.ImportPreview
+import com.example.apiarymanager.data.JournalFile
+import com.example.apiarymanager.data.SyncIssue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,6 +30,12 @@ enum class ThemeMode(val title: String) {
 }
 
 enum class WriteState { Idle, Saving, Saved, Deleted, Failed }
+
+internal data class TransferState(
+    val busy: Boolean = false,
+    val preview: ImportPreview? = null,
+    val message: String = "",
+)
 
 /** Поддерживает состояние экрана при повороте и сериализует действия записи. */
 class JournalViewModel(application: Application) : AndroidViewModel(application) {
@@ -85,7 +96,64 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    init { load() }
+    private val files = FileSync(JournalDatabase.open(application))
+    private val transfer = MutableStateFlow(TransferState())
+    internal val transferState = transfer.asStateFlow()
+
+    private fun runTransfer(operation: suspend () -> TransferState) {
+        if (transfer.value.busy) return
+        transfer.value = TransferState(busy = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            transfer.value = try {
+                operation()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: SyncIssue) {
+                TransferState(message = error.message.orEmpty())
+            } catch (_: java.io.IOException) {
+                TransferState(message = "Ошибка чтения или записи. Проверьте файл и доступ к нему.")
+            } catch (_: SecurityException) {
+                TransferState(message = "Нет доступа к файлу. Выберите его ещё раз.")
+            } catch (_: Exception) {
+                TransferState(message = "Операция отменена. Проверьте формат и данные журнала.")
+            }
+        }
+    }
+
+    internal fun export(uri: Uri) = runTransfer {
+        val content = files.export()
+        val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+            ?: throw java.io.IOException()
+        out.use { it.write(content.toByteArray()) }
+        TransferState(message = "Журнал сохранён в JSON.")
+    }
+
+    internal fun inspectFile(uri: Uri) = runTransfer {
+        val input = getApplication<Application>().contentResolver.openInputStream(uri)
+            ?: throw java.io.IOException()
+        val incoming = input.use { JournalFile.read(it) }
+        TransferState(preview = files.preview(incoming))
+    }
+
+    internal fun cancelImport() {
+        if (!transfer.value.busy) transfer.value = TransferState(message = "Импорт отменён.")
+    }
+
+    internal fun confirmImport(preferFile: Boolean) {
+        val preview = transfer.value.preview ?: return
+        runTransfer {
+            val result = files.apply(preview, preferFile)
+            refreshReminders()
+            TransferState(message = "Импорт завершён. Добавлено — ${result.added}, изменено — ${result.updated}, удалено — ${result.deleted}.")
+        }
+    }
+
+    init {
+        // Удаляем устаревшие сетевые адреса из локальных настроек.
+        val obsolete = preferences.all.filterValues { it is String && it.startsWith("https://") }
+        if (obsolete.isNotEmpty()) preferences.edit { obsolete.keys.forEach { remove(it) } }
+        load()
+    }
 
     fun load() {
         observation?.cancel()

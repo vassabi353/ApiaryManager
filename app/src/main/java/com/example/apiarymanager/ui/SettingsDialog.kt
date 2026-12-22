@@ -93,6 +93,8 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
                     TextButton(onClick = model::refreshReminders) { Text("Повторить") }
                 }
                 HorizontalDivider()
+                FileTransferPanel(model)
+                HorizontalDivider()
                 Heading("Тема оформления")
                 ThemeMode.entries.forEach { mode ->
                     TextButton(onClick = { model.chooseTheme(mode) }, modifier = Modifier.fillMaxWidth()) {
@@ -126,4 +128,52 @@ private fun SeasonalOption(label: String, value: Boolean, change: (Boolean) -> U
         Text(label, Modifier.weight(1f))
         Switch(checked = value, onCheckedChange = change)
     }
+}
+
+@Composable
+private fun FileTransferPanel(model: JournalViewModel) {
+    val state by model.transferState.collectAsStateWithLifecycle()
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(model::export)
+    }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        it?.let(model::inspectFile)
+    }
+    Heading("Синхронизация данных")
+    Text("Файл содержит весь журнал, включая адреса и заметки. Храните его в надёжном месте.",
+        style = MaterialTheme.typography.bodySmall)
+    val enabled = !state.busy && state.preview == null
+    OutlinedButton(onClick = { export.launch("ApiaryManager-${java.time.LocalDate.now()}.json") },
+        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Экспорт данных") }
+    OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Импорт данных") }
+    if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    if (state.message.isNotEmpty()) Text(state.message)
+    val preview = state.preview ?: return
+    var preferFile by remember(preview) { mutableStateOf(false) }
+    val changes = if (preferFile) preview.incomingChanges else preview.changes
+    AlertDialog(
+        onDismissRequest = model::cancelImport,
+        title = { Text("Импортировать данные?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Записи будут объединены с журналом на устройстве.")
+                if (preview.conflicts > 0) {
+                    Text("Конфликтов — ${preview.conflicts}. Выберите версию для всех спорных записей.")
+                    listOf(false, true).forEach { fromFile ->
+                        TextButton(onClick = { preferFile = fromFile }, modifier = Modifier.fillMaxWidth()) {
+                            RadioButton(selected = preferFile == fromFile, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (fromFile) "Взять из файла" else "Оставить местные")
+                        }
+                    }
+                }
+                Text(changes.summary())
+                if (changes.deleted > 0) Text("Удаление записей нельзя отменить.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(onClick = { model.confirmImport(preferFile) }) { Text("Импортировать") } },
+        dismissButton = { TextButton(onClick = model::cancelImport) { Text("Отмена") } },
+    )
 }

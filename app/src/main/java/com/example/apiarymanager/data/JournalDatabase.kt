@@ -9,6 +9,14 @@ import kotlinx.coroutines.flow.map
 /** Связанные строки удаляются самой SQLite в рамках одной операции. */
 @Dao
 interface JournalDao {
+    @Query("SELECT * FROM FileRevision")
+    suspend fun revisions(): List<FileRevision>
+    @Upsert suspend fun saveRevisions(values: List<FileRevision>)
+
+    @Query("SELECT device FROM FileIdentity WHERE id = 1")
+    suspend fun deviceId(): String?
+    @Insert suspend fun identify(identity: FileIdentity)
+
     @Query("""SELECT i.id, i.day, h.number, a.name AS apiary
         FROM Inspection i JOIN Hive h ON h.id=i.hiveId JOIN Apiary a ON a.id=h.apiaryId
         WHERE i.swarmSigns=1 AND i.day BETWEEN :today-13 AND :today
@@ -69,8 +77,9 @@ interface JournalDao {
 }
 
 @Database(
-    entities = [Apiary::class, Hive::class, BeeFamily::class, Inspection::class, Event::class, Harvest::class],
-    version = 3,
+    entities = [Apiary::class, Hive::class, BeeFamily::class, Inspection::class, Event::class, Harvest::class,
+        FileRevision::class, FileIdentity::class],
+    version = 5,
     exportSchema = false,
 )
 abstract class JournalDatabase : RoomDatabase() {
@@ -113,9 +122,20 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
 
+        // Версия 4 встречается в ранее установленных локальных сборках.
+        internal fun fileMigration(from: Int) = object : Migration(from, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (from == 4) db.execSQL("DROP TABLE IF EXISTS SyncState")
+                db.execSQL("CREATE TABLE FileIdentity (id INTEGER NOT NULL PRIMARY KEY, device TEXT NOT NULL)")
+                db.execSQL("""CREATE TABLE FileRevision (recordKey TEXT NOT NULL PRIMARY KEY,
+                    localId INTEGER, stamp TEXT NOT NULL, body TEXT)""")
+            }
+        }
+
         fun open(context: Context): JournalDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, JournalDatabase::class.java, "journal.db")
-                .addMigrations(migrateReminders(context.applicationContext), expandJournal)
+                .addMigrations(migrateReminders(context.applicationContext), expandJournal,
+                    fileMigration(3), fileMigration(4))
                 .build().also { instance = it }
         }
     }
