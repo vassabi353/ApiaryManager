@@ -77,7 +77,7 @@ class JournalTest {
                 }
                 val db = Room.databaseBuilder(context, JournalDatabase::class.java, file)
                     .addMigrations(JournalDatabase.migrateReminders(context), JournalDatabase.expandJournal,
-                        JournalDatabase.fileMigration(3)).build()
+                        JournalDatabase.fileMigration(3), JournalDatabase.addMedia).build()
                 try {
                     val journal = JournalRepository(db).snapshot()
                     assertEquals(8, journal.familyByHive.getValue(7).strength)

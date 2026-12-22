@@ -140,7 +140,7 @@ private fun FileTransferPanel(model: JournalViewModel) {
         it?.let(model::inspectFile)
     }
     Heading("Синхронизация данных")
-    Text("Файл содержит весь журнал, включая адреса и заметки. Храните его в надёжном месте.",
+    Text("JSON содержит записи, адреса и заметки. Фото, аудио и видео остаются на устройстве. Храните файл в надёжном месте.",
         style = MaterialTheme.typography.bodySmall)
     val enabled = !state.busy && state.preview == null
     OutlinedButton(onClick = { export.launch("ApiaryManager-${java.time.LocalDate.now()}.json") },

@@ -28,7 +28,7 @@ class FileSyncTest {
     fun upgradeInstalledVersionAndReopen() = runBlocking {
         val file = "upgrade-${java.util.UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder(context, JournalDatabase::class.java, file)
-            .addMigrations(JournalDatabase.fileMigration(4)).build()
+            .addMigrations(JournalDatabase.fileMigration(4), JournalDatabase.addMedia).build()
         try {
             val before = open()
             seed(before.dao())
@@ -36,6 +36,7 @@ class FileSyncTest {
             before.close()
             // Версия 4 имела те же шесть пользовательских таблиц.
             context.openOrCreateDatabase(file, 0, null).use {
+                it.execSQL("DROP TABLE MediaAttachment")
                 it.execSQL("DROP TABLE FileIdentity")
                 it.execSQL("DROP TABLE FileRevision")
                 it.execSQL("CREATE TABLE SyncState (id INTEGER PRIMARY KEY)")

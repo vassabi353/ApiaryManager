@@ -24,6 +24,9 @@ internal fun RecordEditor(
     initialDay: Long,
     busy: Boolean,
     onSave: (Record) -> Unit,
+    mediaFolder: String,
+    saveInspection: (Inspection, MediaDraft) -> Unit,
+    cancelInspection: () -> Unit = {},
     notificationsEnabled: Boolean = false,
     openSettings: () -> Unit = {},
     onApiaries: (() -> Unit)? = null,
@@ -31,6 +34,10 @@ internal fun RecordEditor(
     val event = (original as? Event)?.compatibleFields()
     val entry = event ?: original as? Entry
     val id = original?.id ?: 0L
+    var mediaBusy by remember { mutableStateOf(false) }
+    var attachments by rememberSaveable {
+        mutableStateOf<List<MediaAttachment>>(if (kind == Kind.Inspection) data.mediaByInspection[id].orEmpty() else emptyList())
+    }
     var name by rememberSaveable { mutableStateOf(when (original) {
         is Apiary -> original.name
         is Hive -> original.number
@@ -239,10 +246,11 @@ internal fun RecordEditor(
             Field("Рамки с пергой", pollen, { pollen = it }, KeyboardType.Number, 3)
             Field("Болезни и вредители", diseases, { diseases = it }, limit = 500, multiline = true)
             Flag("Признаки роения", swarmSigns) { swarmSigns = it }
+            MediaEditor(mediaFolder, attachments, busy, { attachments = it }, { mediaBusy = it })
         }
         if (extraError != null) ErrorText(extraError)
         Button(
-            enabled = valid && !busy,
+            enabled = valid && !busy && !mediaBusy,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val record = when (kind) {
@@ -260,9 +268,12 @@ internal fun RecordEditor(
                         if (waxGrams == "0") 0L else parseGrams(waxGrams), quality.clean())
                 }
                 if (record is Event && record.hasExpiredReminder()) now = java.time.LocalDateTime.now()
+                else if (record is Inspection) saveInspection(record, MediaDraft(mediaFolder, attachments))
                 else onSave(record)
             },
         ) { Text("Сохранить") }
+        if (kind == Kind.Inspection) TextButton(onClick = cancelInspection, enabled = !busy,
+            modifier = Modifier.fillMaxWidth()) { Text("Отменить осмотр") }
     }
 }
 

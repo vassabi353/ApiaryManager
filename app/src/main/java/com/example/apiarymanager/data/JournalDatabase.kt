@@ -63,6 +63,13 @@ interface JournalDao {
     @Query("SELECT * FROM `Inspection` ORDER BY id DESC")
     suspend fun inspections(): List<Inspection>
     @Upsert suspend fun save(value: Inspection)
+    @Insert suspend fun insertInspection(value: Inspection): Long
+    @Update suspend fun updateInspection(value: Inspection): Int
+    @Query("SELECT * FROM MediaAttachment ORDER BY rowid")
+    suspend fun attachments(): List<MediaAttachment>
+    @Query("DELETE FROM MediaAttachment WHERE inspectionId=:id")
+    suspend fun clearAttachments(id: Long)
+    @Insert suspend fun attach(values: List<MediaAttachment>)
     @Delete suspend fun delete(value: Inspection)
 
     @Query("SELECT * FROM `Event` ORDER BY id DESC")
@@ -78,8 +85,8 @@ interface JournalDao {
 
 @Database(
     entities = [Apiary::class, Hive::class, BeeFamily::class, Inspection::class, Event::class, Harvest::class,
-        FileRevision::class, FileIdentity::class],
-    version = 5,
+        FileRevision::class, FileIdentity::class, MediaAttachment::class],
+    version = 6,
     exportSchema = false,
 )
 abstract class JournalDatabase : RoomDatabase() {
@@ -132,26 +139,54 @@ abstract class JournalDatabase : RoomDatabase() {
             }
         }
 
+        val addMedia = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE MediaAttachment (
+                    fileName TEXT NOT NULL PRIMARY KEY, inspectionId INTEGER NOT NULL,
+                    kind TEXT NOT NULL, category TEXT, durationMs INTEGER NOT NULL,
+                    FOREIGN KEY(inspectionId) REFERENCES Inspection(id) ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX index_MediaAttachment_inspectionId ON MediaAttachment(inspectionId)")
+            }
+        }
+
         fun open(context: Context): JournalDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, JournalDatabase::class.java, "journal.db")
                 .addMigrations(migrateReminders(context.applicationContext), expandJournal,
-                    fileMigration(3), fileMigration(4))
+                    fileMigration(3), fileMigration(4), addMedia)
                 .build().also { instance = it }
         }
     }
 }
 
 /** Читает все таблицы в одной транзакции, чтобы экран не увидел половину каскадного удаления. */
-class JournalRepository(private val database: JournalDatabase) {
+class JournalRepository(private val database: JournalDatabase, private val files: MediaFiles? = null) {
     private val dao = database.dao()
-    val journal = database.invalidationTracker.createFlow("Apiary", "Hive", "BeeFamily", "Inspection", "Event", "Harvest")
+    val journal = database.invalidationTracker.createFlow("Apiary", "Hive", "BeeFamily", "Inspection", "Event", "Harvest", "MediaAttachment")
         .map { snapshot() }
 
     suspend fun snapshot() = database.withTransaction {
-        Journal(dao.apiaries(), dao.hives(), dao.inspections(), dao.events(), dao.harvests(), dao.families())
+        Journal(dao.apiaries(), dao.hives(), dao.inspections(), dao.events(), dao.harvests(), dao.families(), dao.attachments())
     }
 
-    suspend fun write(record: Record, delete: Boolean) = database.withTransaction {
+    suspend fun write(record: Record, delete: Boolean, draft: MediaDraft? = null) {
+        val moved = mutableListOf<java.io.File>()
+        try {
+            database.withTransaction {
+                saveRecord(record, delete, draft, moved)
+            }
+        } catch (error: Throwable) {
+            // Отмена корутины может совпасть с уже состоявшимся COMMIT.
+            if (moved.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+                val kept = dao.attachments().map { it.fileName }.toSet()
+                moved.filter { it.name !in kept }.forEach { requireNotNull(files).rollback(it) }
+            }
+            throw error
+        }
+        if (draft != null) files?.discard(draft.folder)
+        if (draft != null || delete) files?.prune(database)
+    }
+
+    private suspend fun saveRecord(record: Record, delete: Boolean, draft: MediaDraft?, moved: MutableList<java.io.File>) {
         if (!delete) when (record) {
             is Apiary -> require(validLocation(record.location))
             is Hive -> require(record.frames in 1..999 && record.frames >= dao.requiredFrames(record.id))
@@ -173,7 +208,21 @@ class JournalRepository(private val database: JournalDatabase) {
                 else -> check(dao.updateFamily(record.normalized().copy(
                     strength = dao.lockedStrength(record.id) ?: record.strength)) == 1)
             }
-            is Inspection -> if (delete) dao.delete(record) else dao.save(record)
+            is Inspection -> if (delete) dao.delete(record) else {
+                val id = if (record.id == 0L) dao.insertInspection(record) else {
+                    check(dao.updateInspection(record) == 1)
+                    record.id
+                }
+                if (draft != null) {
+                    val store = requireNotNull(files)
+                    for (item in draft.items) {
+                        if (item.inspectionId == 0L) moved += store.promote(draft.folder, item)
+                        else require(item.inspectionId == id)
+                    }
+                    dao.clearAttachments(id)
+                    dao.attach(draft.items.map { it.copy(inspectionId = id) })
+                }
+            }
             is Event -> if (delete) dao.delete(record) else dao.save(record.compatibleFields().normalized())
             is Harvest -> if (delete) dao.delete(record) else dao.save(record)
         }

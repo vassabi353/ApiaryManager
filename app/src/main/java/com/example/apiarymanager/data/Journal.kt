@@ -122,7 +122,9 @@ data class Journal(
     val events: List<Event>,
     val harvests: List<Harvest>,
     val families: List<BeeFamily> = emptyList(),
+    val attachments: List<MediaAttachment> = emptyList(),
 ) {
+    val mediaByInspection = attachments.groupBy { it.inspectionId }
     val familyByHive = families.associateBy { it.hiveId }
     val apiaryById = apiaries.associateBy { it.id }
     val hiveById = hives.associateBy { it.id }

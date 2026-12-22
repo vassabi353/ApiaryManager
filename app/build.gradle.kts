@@ -43,6 +43,7 @@ dependencies {
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     implementation(libs.recyclerview)
+    implementation(libs.exifinterface)
     implementation(libs.lifecycle.compose)
     implementation(libs.lifecycle.model)
     implementation(platform(libs.androidx.compose.bom))

@@ -2,6 +2,9 @@ package com.example.apiarymanager.ui
 
 import android.app.Application
 import android.net.Uri
+import com.example.apiarymanager.data.MediaFiles
+import com.example.apiarymanager.data.MediaDraft
+import kotlinx.coroutines.withContext
 import com.example.apiarymanager.data.FileSync
 import com.example.apiarymanager.data.ImportPreview
 import com.example.apiarymanager.data.JournalFile
@@ -39,7 +42,14 @@ internal data class TransferState(
 
 /** Поддерживает состояние экрана при повороте и сериализует действия записи. */
 class JournalViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = JournalRepository(JournalDatabase.open(application))
+    private val database = JournalDatabase.open(application)
+    private val media = MediaFiles(application.filesDir)
+    private val repository = JournalRepository(database, media)
+
+    fun discardMedia(folder: String) {
+        viewModelScope.launch(Dispatchers.IO) { media.discard(folder) }
+    }
+
     private val preferences = application.getSharedPreferences("settings", 0)
     private val selectedTheme = MutableStateFlow(
         ThemeMode.entries.find { it.name == preferences.getString("theme", null) } ?: ThemeMode.System
@@ -96,7 +106,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val files = FileSync(JournalDatabase.open(application))
+    private val files = FileSync(database)
     private val transfer = MutableStateFlow(TransferState())
     internal val transferState = transfer.asStateFlow()
 
@@ -143,6 +153,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         val preview = transfer.value.preview ?: return
         runTransfer {
             val result = files.apply(preview, preferFile)
+            media.prune(database)
             refreshReminders()
             TransferState(message = "Импорт завершён. Добавлено — ${result.added}, изменено — ${result.updated}, удалено — ${result.deleted}.")
         }
@@ -153,6 +164,16 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         val obsolete = preferences.all.filterValues { it is String && it.startsWith("https://") }
         if (obsolete.isNotEmpty()) preferences.edit { obsolete.keys.forEach { remove(it) } }
         load()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                media.removeAbandoned()
+                media.prune(database)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("Journal", "Не удалось очистить старые вложения", error)
+            }
+        }
     }
 
     fun load() {
@@ -174,12 +195,12 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         selectedTheme.value = mode
     }
 
-    fun write(record: Record, delete: Boolean = false) {
+    fun write(record: Record, delete: Boolean = false, draft: MediaDraft? = null) {
         if (status.value != WriteState.Idle) return
         status.value = WriteState.Saving
         viewModelScope.launch {
             try {
-                repository.write(record, delete)
+                withContext(Dispatchers.IO) { repository.write(record, delete, draft) }
                 refreshReminders()
                 status.value = if (delete) WriteState.Deleted else WriteState.Saved
             } catch (cancelled: CancellationException) {

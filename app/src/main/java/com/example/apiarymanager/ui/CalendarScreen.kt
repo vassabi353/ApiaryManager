@@ -1,6 +1,7 @@
 package com.example.apiarymanager.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -44,10 +45,8 @@ internal fun CalendarScreen(
         if (hive == null) hiveId = null
     }
     val filters = CalendarFilters(type, status, apiary?.id, hive?.id)
-    val entries = remember(data, start, filters) {
-        data.history.filter { it.day in start until end && filters.matches(it, data) }.sortedBy { it.day }
-    }
-    val marked = entries.map { it.day }.toSet()
+    val matching = remember(data, filters) { data.history.filter { filters.matches(it, data) } }
+    val entries = remember(matching, start) { matching.filter { it.day in start until end }.sortedBy { it.day } }
     val visible = entries.filter { selected == null || it.day == selected }
 
     fun move(months: Long) {
@@ -81,32 +80,50 @@ internal fun CalendarScreen(
                     Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            val offset = month.dayOfWeek.value - 1
-            repeat((offset + month.lengthOfMonth() + 6) / 7) { week ->
-                Row {
-                    repeat(7) { weekday ->
-                        val date = start + week * 7 + weekday - offset
-                        val cell = Modifier.weight(1f).height(40.dp)
-                        if (date !in start until end) Spacer(cell)
-                        else {
-                            val chosen = selected == date
-                            val colors = MaterialTheme.colorScheme
-                            Box(
-                                cell.selectable(chosen, role = Role.Button, onClick = {
-                                    selected = if (chosen) null else date
-                                }),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = when {
-                                        chosen -> colors.primary
-                                        date in marked -> colors.secondaryContainer
-                                        else -> colors.surfaceContainer
-                                    },
-                                ) {
-                                    Text((date - start + 1).toString(), Modifier.padding(4.dp),
-                                        style = MaterialTheme.typography.labelMedium)
+            AnimatedContent(start, transitionSpec = {
+                val direction = if (targetState > initialState) 1 else -1
+                (slideInHorizontally { direction * it / 3 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { -direction * it / 3 } + fadeOut())
+            }, label = "Месяц") { page ->
+                val pageMonth = LocalDate.ofEpochDay(page)
+                val marks = remember(page, matching) {
+                    matching.filter { it.day in page until page + pageMonth.lengthOfMonth() }.groupBy { it.day }
+                }
+                Column {
+                    val offset = pageMonth.dayOfWeek.value - 1
+                    repeat((offset + pageMonth.lengthOfMonth() + 6) / 7) { week ->
+                        Row {
+                            repeat(7) { weekday ->
+                                val date = page + week * 7 + weekday - offset
+                                val cell = Modifier.weight(1f).height(40.dp)
+                                if (date !in page until page + pageMonth.lengthOfMonth()) Spacer(cell)
+                                else {
+                                    val chosen = selected == date
+                                    val colors = MaterialTheme.colorScheme
+                                    Box(
+                                        cell.selectable(chosen, role = Role.Button, onClick = {
+                                            selected = if (chosen) null else date
+                                        }),
+                                        contentAlignment = Alignment.TopCenter,
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = when {
+                                                chosen -> colors.primary
+                                                date in marks -> colors.secondaryContainer
+                                                else -> colors.surfaceContainer
+                                            },
+                                        ) {
+                                            Text((date - page + 1).toString(), Modifier.padding(4.dp),
+                                                style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        val records = marks[date].orEmpty()
+                                        DayMarks(
+                                            records.any { it is Event && !it.completed },
+                                            records.any { it !is Event || it.completed },
+                                            Modifier.align(Alignment.BottomCenter),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -163,6 +180,6 @@ internal fun CalendarScreen(
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Добавить событие") }
     }) { entry ->
-        EntryCard(entry, edit, delete, data.hiveById[entry.hiveId]?.let(data::label), toggle)
+        EntryCard(entry, edit, delete, data.mediaByInspection[entry.id].orEmpty(), data.hiveById[entry.hiveId]?.let(data::label), toggle)
     }
 }

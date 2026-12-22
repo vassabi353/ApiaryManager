@@ -12,6 +12,7 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 
 [libraries]
+exifinterface = { module = "androidx.exifinterface:exifinterface", version = "1.4.2" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 recyclerview = { module = "androidx.recyclerview:recyclerview", version = "1.4.0" }
@@ -37,4 +38,3 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
-

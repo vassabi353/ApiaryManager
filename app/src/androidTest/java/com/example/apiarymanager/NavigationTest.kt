@@ -56,9 +56,11 @@ class NavigationTest {
         fill("Заметки осмотра", "Проверить рамки")
         compose.activityRule.scenario.recreate()
         waitFor("Проверить рамки")
+        compose.onNodeWithText("Медиаматериалы").assertExists()
         compose.onNodeWithText("Улей № 07 · $name").assertExists()
         compose.onNodeWithText("Сохранить").performScrollTo().performClick()
         waitFor("Осмотр · сила семьи 5 из 10")
+        compose.onNodeWithContentDescription("Пчёл в рое · 5 из 10").assertExists()
         compose.onNodeWithContentDescription("Назад").performClick()
         waitFor("Ульи пасеки")
         compose.onNodeWithContentDescription("Назад").performClick()
@@ -102,8 +104,10 @@ class NavigationTest {
         waitFor("Всего собрано 2,75 кг")
         tap("Календарь")
         waitFor("Отметить выполненным")
+        compose.onNodeWithContentDescription("Есть план и выполненные работы").assertExists()
         compose.onNodeWithText("Отметить выполненным").performSemanticsAction(SemanticsActions.OnClick)
         waitFor("Выполнено")
+        compose.onNodeWithContentDescription("Есть выполненные записи").assertExists()
     }
 
     @Test

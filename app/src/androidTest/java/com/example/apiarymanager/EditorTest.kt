@@ -1,6 +1,16 @@
 package com.example.apiarymanager
 
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.apiarymanager.data.*
 import com.example.apiarymanager.ui.Kind
@@ -19,11 +29,50 @@ class EditorTest {
     )
 
     @Test
+    fun captureReviewAndCategorizePhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = java.util.UUID.randomUUID().toString()
+        val files = MediaFiles(context.filesDir)
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                                             input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.TakePicture)
+                    context.contentResolver.openOutputStream(input as Uri)!!.use {
+                        Bitmap.createBitmap(96, 64, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+                    }
+                    dispatchResult(requestCode, true)
+                }
+            }
+        }
+        var saved: MediaDraft? = null
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                    RecordEditor(Kind.Inspection, journal, journal.inspections.single(), 1, 1, today, false,
+                        onSave = { fail() }, mediaFolder = folder, saveInspection = { _, draft -> saved = draft })
+                }
+            }
+            compose.onNodeWithText("Снять фото").performScrollTo().performClick()
+            compose.waitUntil(8000) { compose.onAllNodesWithText("Открыть").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Открыть").performScrollTo().performClick()
+            compose.waitUntil(8000) {
+                compose.onAllNodesWithContentDescription("Фотография осмотра", useUnmergedTree = true).fetchSemanticsNodes().size >= 2
+            }
+            compose.onNodeWithText("Закрыть").performClick()
+            compose.onNodeWithText("Категория · Другое").performScrollTo().performClick()
+            compose.onNodeWithText("Расплод").performClick()
+            compose.onNodeWithText("Сохранить").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals("Расплод", saved?.items?.single()?.category) }
+        } finally { files.discard(folder) }
+    }
+
+    @Test
     fun expiredTimeBlocksSaveUntilDisabled() {
         val event = Event(1, today - 1, "Уход", false, "", 1, 567, "Другое")
         var saved: Event? = null
         compose.setContent {
-            RecordEditor(Kind.Event, journal, event, 1, 1, today, false,
+            RecordEditor(Kind.Event, journal, event, 1, 1, today, false, mediaFolder = "", saveInspection = { _, _ -> fail() },
                 onSave = { saved = it as Event }, notificationsEnabled = true)
         }
         compose.onNodeWithText("Время напоминания · 09:27").assertExists()
@@ -41,7 +90,7 @@ class EditorTest {
         val family = BeeFamily(1, 4, 1, "A", "Белый", "Карника", true, 12, "Спокойная")
         var saved: BeeFamily? = null
         compose.setContent {
-            RecordEditor(Kind.Family, journal, family, 1, 1, today, false, onSave = { saved = it as BeeFamily })
+            RecordEditor(Kind.Family, journal, family, 1, 1, today, false, mediaFolder = "", saveInspection = { _, _ -> fail() }, onSave = { saved = it as BeeFamily })
         }
         compose.onNodeWithText("Текущая сила · 8 из 10").assertExists()
         compose.onNodeWithText("Начальная сила", substring = true).assertDoesNotExist()

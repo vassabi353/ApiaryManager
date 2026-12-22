@@ -18,6 +18,7 @@ import com.example.apiarymanager.R
 import com.example.apiarymanager.data.*
 import com.example.apiarymanager.data.Record
 import java.time.LocalDate
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 private enum class Section(val label: String, val icon: Int) {
@@ -73,6 +74,8 @@ internal fun ApiaryApp(model: JournalViewModel) {
     var initialDay by rememberSaveable { mutableLongStateOf(0) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var tabFolder by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var editFolder by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     val screenState = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -103,7 +106,16 @@ internal fun ApiaryApp(model: JournalViewModel) {
     fun back() {
         if (busy) return
         when {
-            editor != null -> editor = null
+            editor != null -> {
+                if (editor == Kind.Inspection) model.discardMedia(editFolder)
+                editor = null
+            }
+            section == Section.Inspection -> {
+                model.discardMedia(tabFolder)
+                screenState.removeState("inspection")
+                tabFolder = UUID.randomUUID().toString()
+                section = Section.Apiaries
+            }
             hiveId != 0L -> hiveId = 0
             apiaryId != 0L -> apiaryId = 0
             else -> section = Section.Apiaries
@@ -112,6 +124,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
 
     fun open(kind: Kind, id: Long = 0, day: Long = LocalDate.now().toEpochDay(), remove: Boolean = false) {
         if (busy) return
+        if (kind == Kind.Inspection) editFolder = UUID.randomUUID().toString()
         recordId = id
         initialDay = day
         deleting = remove
@@ -133,6 +146,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
             }
             else -> {
                 if (section == Section.Inspection) {
+                    tabFolder = UUID.randomUUID().toString()
                     screenState.removeState("inspection")
                     section = Section.Apiaries
                 }
@@ -210,6 +224,8 @@ internal fun ApiaryApp(model: JournalViewModel) {
                 when {
                     activeEditor != null -> RecordEditor(
                         activeEditor, data, selected, apiaryId, hiveId, initialDay, busy,
+                        mediaFolder = editFolder,
+                        cancelInspection = ::back, saveInspection = { record, draft -> model.write(record, draft = draft) },
                         notificationsEnabled = options.enabled && allowed,
                         openSettings = { settings = true },
                         onSave = { model.write(it) },
@@ -217,6 +233,8 @@ internal fun ApiaryApp(model: JournalViewModel) {
                     section == Section.Inspection -> screenState.SaveableStateProvider("inspection") {
                         RecordEditor(
                             Kind.Inspection, data, null, 0, 0, LocalDate.now().toEpochDay(), busy,
+                            mediaFolder = tabFolder,
+                            cancelInspection = ::back, saveInspection = { record, draft -> model.write(record, draft = draft) },
                             onSave = { model.write(it) }, onApiaries = { section = Section.Apiaries },
                         )
                     }

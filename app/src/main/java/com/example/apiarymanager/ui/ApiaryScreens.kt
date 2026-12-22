@@ -73,6 +73,7 @@ internal fun HiveScreen(
 ) {
     val family = data.familyByHive[hive.id]
     val strength = data.currentStrength(hive.id)
+    var previous by rememberSaveable(hive.id) { mutableIntStateOf(0) }
     RecordList(data.history.filter { it.hiveId == hive.id }, "История пока пуста.", header = {
         Panel {
             Heading(data.apiaryById[hive.apiaryId]?.name.orEmpty())
@@ -80,7 +81,10 @@ internal fun HiveScreen(
             hive.material?.let { Text("Материал · $it") }
             hive.condition?.let { Text("Состояние · $it") }
             hive.installed?.let { Text("Установлен · ${formatDate(it)}") }
-            if (strength != null) MetricBar("Сила семьи", "$strength из 10", strength / 10f)
+            if (strength != null) {
+                Swarm(strength, previous)
+                SideEffect { previous = strength }
+            }
             Actions({ edit(hive) }, { delete(hive) })
         }
         Button(onClick = { add(Kind.Inspection) }, modifier = Modifier.fillMaxWidth()) { Text("Добавить осмотр") }
@@ -103,13 +107,14 @@ internal fun HiveScreen(
         }
         Heading("История осмотров и событий")
     }) { entry ->
-        EntryCard(entry, edit, delete)
+        EntryCard(entry, edit, delete, attachments = data.mediaByInspection[entry.id].orEmpty())
     }
 }
 
 @Composable
 internal fun EntryCard(
     entry: Entry, edit: (Record) -> Unit, delete: (Record) -> Unit,
+    attachments: List<MediaAttachment>,
     hiveLabel: String? = null, toggle: ((Event) -> Unit)? = null,
 ) {
     Panel {
@@ -118,6 +123,7 @@ internal fun EntryCard(
         when (entry) {
             is Inspection -> {
                 Heading("Осмотр · сила семьи ${entry.strength} из 10")
+                MediaList(attachments)
                 entry.queenSeen?.let { Text(if (it) "Матка обнаружена" else "Матка не обнаружена") }
                 entry.brood?.let { Text("Рамок с расплодом · $it") }
                 entry.honey?.let { Text("Рамок с мёдом · $it") }
