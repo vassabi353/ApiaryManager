@@ -1,3 +1,347 @@
 <resources>
+
+    <!-- Название приложения -->
     <string name="app_name">Учёт пчелиных ульев</string>
+
+    <!-- Обмен данными и проверка записей -->
+    <string name="sync_coordinates">Проверьте координаты пасеки «%1$s».</string>
+    <string name="sync_frames">Количество рамок в осмотре превышает вместимость улья. Проверьте записи.</string>
+    <string name="sync_unknown_work">Неизвестный тип работы. Проверьте событие.</string>
+    <string name="sync_notes">Проверьте описание события «%1$s».</string>
+    <string name="sync_parent_deleted">Конфликт удаления. У одной из записей удалён улей или пасека.</string>
+    <string name="sync_duplicate_family">Для одного улья созданы две семьи. Согласуйте карточки.</string>
+    <string name="sync_duplicate_hive">Совпали номера ульев на одной пасеке. Измените номер и повторите.</string>
+    <string name="kg">кг</string>
+    <string name="ml">мл</string>
+    <string name="changes_summary">Добавить — %1$d, изменить — %2$d, удалить — %3$d.</string>
+    <string name="sync_inconsistent">Разные данные одной версии. Проверьте файл.</string>
+    <string name="sync_stale">Журнал изменился. Выберите файл повторно.</string>
+
+    <!-- Подписи ульев и типы работ -->
+    <string name="hive_number_title">Улей № %1$s</string>
+    <string name="hive_and_apiary">%1$s · %2$s</string>
+    <string name="work_feed">Подкормка</string>
+    <string name="feed_weight">Масса корма</string>
+    <string name="work_treat">Обработка</string>
+    <string name="dose_volume">Объём препарата</string>
+    <string name="work_extract">Откачка</string>
+    <string name="honey_weight">Масса мёда</string>
+    <string name="work_replace">Замена матки</string>
+    <string name="work_move">Кочёвка</string>
+    <string name="other">Другое</string>
+    <string name="legacy_quantity" translatable="false">Прежнее количество · %1$s %2$s</string>
+
+    <!-- Местоположение и вложения -->
+    <string name="weather_coordinates">Проверьте координаты пасеки.</string>
+    <string name="weather_missing">Место не найдено. Укажите населённый пункт или координаты в карточке пасеки.</string>
+    <string name="photo">Фотография</string>
+    <string name="audio">Аудиозаметка</string>
+    <string name="video">Видео</string>
+    <string name="hive">Улей</string>
+    <string name="queen">Матка</string>
+    <string name="brood">Расплод</string>
+    <string name="diseases">Болезни и вредители</string>
+
+    <!-- Уведомления -->
+    <string name="channel_work">Работы на пасеке</string>
+    <string name="winter_title">Подготовка к зиме</string>
+    <string name="winter_body">Запланируйте осеннюю проверку ульев и запасов корма.</string>
+    <string name="swarm_signs">Признаки роения</string>
+    <string name="swarm_body">%1$s · Улей № %2$s. Проверьте состояние семьи.</string>
+    <string name="reminder_location">%1$s · Улей № %2$s</string>
+    <string name="test_title">Проверка напоминаний</string>
+    <string name="test_body">Уведомления о работах включены</string>
+
+    <!-- Проверка файла -->
+    <string name="file_record_limit">В журнале больше 30 000 записей с учётом удалённых.</string>
+    <string name="journal_too_large">Размер журнала превышает 8 МБ.</string>
+    <string name="file_too_large">Файл больше 8 МБ.</string>
+    <string name="invalid_field">Неверное значение поля %1$s.</string>
+    <string name="unsupported_file">Эта версия файла не поддерживается.</string>
+    <string name="corrupt_file">Файл повреждён или изменён. Импорт отменён.</string>
+
+    <!-- Пасеки, ульи, семьи и история -->
+    <string name="date_pattern">d MMMM yyyy</string>
+    <string name="apiaries_empty">Добавьте первую пасеку, чтобы начать вести журнал.</string>
+    <string name="journal_counts">Пасек: %1$d · Ульев: %2$d</string>
+    <string name="add_apiary">Добавить пасеку</string>
+    <string name="apiary_list">Список пасек</string>
+    <string name="hives_empty">На пасеке пока нет ульев.</string>
+    <string name="elevation_value">Высота над уровнем моря · %1$d м</string>
+    <string name="founded_value">Дата основания · %1$s</string>
+    <string name="add_hive">Добавить улей</string>
+    <string name="hive_details">%1$s · Рамок: %2$d</string>
+    <string name="history_empty">История пока пуста.</string>
+    <string name="material_value">Материал · %1$s</string>
+    <string name="condition_value">Состояние · %1$s</string>
+    <string name="installed_value">Установлен · %1$s</string>
+    <string name="add_inspection">Добавить осмотр</string>
+    <string name="add_event">Добавить событие</string>
+    <string name="add_harvest">Записать откачку</string>
+    <string name="add_family">Добавить семью</string>
+    <string name="family">Пчелиная семья</string>
+    <string name="strength">Сила семьи</string>
+    <string name="strength_score">%1$d из 10</string>
+    <string name="breed_value">Порода · %1$s</string>
+    <string name="temperament_value">Миролюбивость · %1$s</string>
+    <string name="queen_present">Матка есть</string>
+    <string name="queen_absent">Матки нет</string>
+    <string name="queen_code_value">Идентификатор матки · %1$s</string>
+    <string name="queen_color_value">Цвет матки · %1$s</string>
+    <string name="queen_age_value">Возраст матки · %1$d мес.</string>
+    <string name="history">История осмотров и событий</string>
+    <string name="inspection_strength">Осмотр · сила семьи %1$d из 10</string>
+    <string name="queen_seen">Матка обнаружена</string>
+    <string name="queen_missing">Матка не обнаружена</string>
+    <string name="brood_count">Рамок с расплодом · %1$d</string>
+    <string name="honey_count">Рамок с мёдом · %1$d</string>
+    <string name="pollen_count">Рамок с пергой · %1$d</string>
+    <string name="diseases_value">Болезни и вредители · %1$s</string>
+    <string name="swarm_yes">Есть признаки роения</string>
+    <string name="swarm_no">Признаков роения нет</string>
+    <string name="harvest_weight">Откачка · %1$s кг</string>
+    <string name="wax_weight">Воск · %1$s кг</string>
+    <string name="quality_value">Качество мёда · %1$s</string>
+    <string name="work_value">Тип работы · %1$s</string>
+    <string name="quantity_detail">%1$s · %2$s %3$s</string>
+    <string name="completed">Выполнено</string>
+    <string name="planned">Запланировано</string>
+    <string name="reminder_value">Напоминание · %1$s</string>
+    <string name="reopen_event">Вернуть в план</string>
+    <string name="finish_event">Отметить выполненным</string>
+    <string name="order_value">Сортировка · %1$s</string>
+    <string name="productivity">Медопродуктивность по ульям</string>
+    <string name="total_honey">Всего собрано %1$s кг</string>
+    <string name="no_harvest">Добавьте улей и запишите откачку.</string>
+    <string name="kg_value">%1$s кг</string>
+    <string name="strength_history">Динамика силы семей</string>
+    <string name="strength_empty">Оцените силу семьи при осмотре.</string>
+    <string name="initial_only">По карточке семьи. Для сравнения добавьте осмотры.</string>
+    <string name="measurement">%1$s · %2$d из 10</string>
+
+    <!-- Сортировка и фильтры -->
+    <string name="order_number">По номеру</string>
+    <string name="order_honey">По медопродуктивности</string>
+    <string name="order_strength">По силе семьи</string>
+    <string name="no_type">Без типа</string>
+    <string name="inspection">Осмотр</string>
+    <string name="actual_harvest">Фактическая откачка</string>
+    <string name="apiary_value">Пасека · %1$s</string>
+    <string name="all_apiaries">Все пасеки</string>
+
+    <!-- Календарь -->
+    <string name="month_empty">За выбранный период записей нет.</string>
+    <string name="filtered_empty">За этот период нет записей с выбранными фильтрами.</string>
+    <string name="previous_month">Предыдущий месяц</string>
+    <string name="month_pattern">LLLL yyyy</string>
+    <string name="next_month">Следующий месяц</string>
+    <string name="previous_year">Год назад</string>
+    <string name="next_year">Год вперёд</string>
+    <string name="monday">Пн</string>
+    <string name="tuesday">Вт</string>
+    <string name="wednesday">Ср</string>
+    <string name="thursday">Чт</string>
+    <string name="friday">Пт</string>
+    <string name="saturday">Сб</string>
+    <string name="sunday">Вс</string>
+    <string name="month_records">Записи за месяц</string>
+    <string name="collapse_filters">Скрыть фильтры</string>
+    <string name="filter_count">Фильтры · %1$d</string>
+    <string name="filters">Фильтры</string>
+    <string name="type_value">Тип · %1$s</string>
+    <string name="all_types">Все типы</string>
+    <string name="all_statuses">Все статусы</string>
+    <string name="planned_filter">Запланированные</string>
+    <string name="completed_filter">Выполненные</string>
+    <string name="all_hives">Все ульи</string>
+    <string name="record_count">Записей · %1$d</string>
+    <string name="reset_filters">Сбросить фильтры</string>
+    <string name="full_month">Показать весь месяц</string>
+    <string name="calendar_no_hive">Для планирования добавьте улей в разделе «Пасеки».</string>
+
+    <!-- Навигация и действия с записями -->
+    <string name="apiaries">Пасеки</string>
+    <string name="calendar">Календарь</string>
+    <string name="statistics">Статистика</string>
+    <string name="apiary">Пасека</string>
+    <string name="event">Событие</string>
+    <string name="harvest">Откачка мёда</string>
+    <string name="read_retry">Ошибка чтения. Повторить</string>
+    <string name="apiary_hives">Ульи пасеки</string>
+    <string name="new_inspection">Новый осмотр</string>
+    <string name="write_error">Не удалось изменить запись. Проверьте данные.</string>
+    <string name="deleted">Запись удалена</string>
+    <string name="saved">Запись сохранена</string>
+    <string name="delete_apiary">Пасека «%1$s», все её ульи, семьи, осмотры, события и откачки будут удалены.</string>
+    <string name="delete_hive">%1$s и его семья, осмотры, события и откачки будут удалены.</string>
+    <string name="delete_family">Удалить сведения о семье? История осмотров сохранится.</string>
+    <string name="delete_entry">Удалить запись за %1$s?</string>
+    <string name="delete_title">Удаление записи</string>
+    <string name="delete_record">Удалить</string>
+    <string name="cancel">Отмена</string>
+    <string name="back">Назад</string>
+    <string name="settings">Настройки</string>
+    <string name="reminder_reopen">Снимите отметку выполнения и измените или отключите напоминание.</string>
+    <string name="edit">Изменить</string>
+
+    <!-- Описание анимаций -->
+    <string name="swarm_count">Пчёл в рое · %1$d из 10</string>
+    <string name="day_mixed">Есть план и выполненные работы</string>
+    <string name="day_planned">Есть запланированные работы</string>
+    <string name="day_done">Есть выполненные записи</string>
+
+    <!-- Оформление и сообщения приложения -->
+    <string name="theme_system">Как в системе</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="weather_offline">Не удалось получить прогноз. Проверьте подключение к интернету.</string>
+    <string name="file_io_error">Ошибка чтения или записи. Проверьте файл и доступ к нему.</string>
+    <string name="file_permission">Нет доступа к файлу. Выберите его ещё раз.</string>
+    <string name="transfer_error">Операция отменена. Проверьте формат и данные журнала.</string>
+    <string name="export_success">Журнал сохранён в JSON.</string>
+    <string name="import_cancelled">Импорт отменён.</string>
+    <string name="import_success">Импорт завершён. Добавлено — %1$d, изменено — %2$d, удалено — %3$d.</string>
+
+    <!-- Медиа -->
+    <string name="attachment_error">Не удалось добавить файл. Проверьте формат и свободное место.</string>
+    <string name="camera_error">Камера недоступна</string>
+    <string name="picker_error">Не удалось открыть выбор файлов</string>
+    <string name="recording_error">Не удалось начать запись. Проверьте доступ к микрофону.</string>
+    <string name="microphone_denied">Нет доступа к микрофону. Осмотр можно сохранить без аудиозаметки.</string>
+    <string name="recording_cancelled">Незавершённая запись отменена</string>
+    <string name="media">Медиаматериалы</string>
+    <string name="take_photo">Снять фото</string>
+    <string name="record_video">Снять видео</string>
+    <string name="choose_photo">Выбрать фото</string>
+    <string name="choose_video">Выбрать видео</string>
+    <string name="record_audio">Записать аудиозаметку</string>
+    <string name="audio_save_error">Не удалось сохранить запись. Попробуйте записать ещё раз.</string>
+    <string name="stop_recording">Завершить запись · %1$s</string>
+    <string name="elapsed">%1$d:%2$02d</string>
+    <string name="media_title">%1$s · %2$s</string>
+    <string name="open_attachment">Открыть</string>
+    <string name="category_value">Категория · %1$s</string>
+    <string name="remove_attachment">Удалить вложение</string>
+    <string name="picture_error">Фото отсутствует или повреждено</string>
+    <string name="inspection_photo">Фотография осмотра</string>
+    <string name="close">Закрыть</string>
+    <string name="file_missing">Файл отсутствует</string>
+    <string name="video_error">Не удалось воспроизвести видео</string>
+    <string name="audio_error">Не удалось воспроизвести аудиозаметку</string>
+    <string name="playback_position">%1$s / %2$s</string>
+    <string name="pause">Пауза</string>
+    <string name="resume">Продолжить</string>
+    <string name="play">Воспроизвести</string>
+
+    <!-- Прогноз погоды -->
+    <string name="weather">Погода на пасеке</string>
+    <string name="weather_privacy">При запросе прогноза местоположение пасеки передаётся Open-Meteo.</string>
+    <string name="weather_loading">Загружаем прогноз…</string>
+    <string name="temperature">От %1$d до %2$d °C</string>
+    <string name="rain">Вероятность осадков · %1$d %%</string>
+    <string name="wind">Ветер до %1$d м/с</string>
+    <string name="weather_source">Данные Open-Meteo</string>
+    <string name="forecast">Прогноз на 3 дня</string>
+    <string name="retry">Повторить</string>
+    <string name="refresh_weather">Обновить прогноз</string>
+
+    <!-- Настройки и перенос журнала -->
+    <string name="notifications_disabled">Уведомления отключены в Android.</string>
+    <string name="reminders">Напоминания</string>
+    <string name="reminder_hint">Уведомления о работах в день события по местному времени. Android может задержать доставку.</string>
+    <string name="android_settings">Настройки Android</string>
+    <string name="seasonal_hint">Время работы выбирается в событии. Сезонные уведомления запланированы на 09:00.</string>
+    <string name="swarm_setting">Признаки роения · май — июль</string>
+    <string name="swarm_hint">По последнему осмотру за 14 дней с отметкой о роении.</string>
+    <string name="winter_setting">Подготовка к зиме · 1 сентября</string>
+    <string name="check_notifications">Проверьте панель уведомлений.</string>
+    <string name="check_permission">Проверьте разрешение на уведомления.</string>
+    <string name="test_notification">Проверить уведомление</string>
+    <string name="reminder_error">Не удалось обновить напоминания.</string>
+    <string name="theme">Тема оформления</string>
+    <string name="done">Готово</string>
+    <string name="label_value">%1$s · %2$s</string>
+    <string name="sync">Синхронизация данных</string>
+    <string name="sync_privacy">JSON содержит записи, адреса и заметки. Фото, аудио и видео остаются на устройстве. Храните файл в надёжном месте.</string>
+    <string name="export_filename">ApiaryManager-%1$s.json</string>
+    <string name="export_records">Экспорт данных</string>
+    <string name="import_records">Импорт данных</string>
+    <string name="confirm_import">Импортировать данные?</string>
+    <string name="merge_hint">Записи будут объединены с журналом на устройстве.</string>
+    <string name="conflicts">Конфликтов — %1$d. Выберите версию для всех спорных записей.</string>
+    <string name="prefer_file">Взять из файла</string>
+    <string name="keep_local">Оставить местные</string>
+    <string name="deletion_warning">Удаление записей нельзя отменить.</string>
+    <string name="apply_import">Импортировать</string>
+
+    <!-- Формы и проверка ввода -->
+    <string name="hive_dadan">Дадан</string>
+    <string name="invalid_location">Укажите адрес или координаты. Широта от −90 до 90, долгота от −180 до 180.</string>
+    <string name="invalid_elevation">Укажите высоту от −500 до 9000 м.</string>
+    <string name="invalid_founded">Дата основания не может быть в будущем.</string>
+    <string name="invalid_installed">Улей ещё не установлен. Проверьте дату.</string>
+    <string name="frames_in_use">В осмотрах указано больше рамок. Проверьте количество.</string>
+    <string name="invalid_queen_age">Введите возраст в месяцах от 0 до 240.</string>
+    <string name="invalid_frames">Введите целые неотрицательные числа. Всего в улье до %1$d рамок.</string>
+    <string name="notes_limit">Сократите описание до 2000 символов.</string>
+    <string name="invalid_quantity">Введите положительное количество, до трёх знаков после запятой.</string>
+    <string name="invalid_wax">Укажите вес воска в кг или 0.</string>
+    <string name="apiary_name">Название пасеки</string>
+    <string name="location">Местоположение</string>
+    <string name="location_hint">Для прогноза укажите населённый пункт или координаты, например 55.75, 37.62.</string>
+    <string name="elevation">Высота над уровнем моря, м</string>
+    <string name="founded">Дата основания</string>
+    <string name="hive_number">Номер улья</string>
+    <string name="duplicate_hive">На этой пасеке уже есть улей с таким номером.</string>
+    <string name="hive_type">Тип улья · %1$s</string>
+    <string name="hive_ruta">Рута</string>
+    <string name="hive_lounger">Лежак</string>
+    <string name="hive_other">Другой</string>
+    <string name="frames">Количество рамок</string>
+    <string name="material">Материал</string>
+    <string name="condition">Состояние</string>
+    <string name="installed">Дата установки</string>
+    <string name="invalid_capacity">Введите число от 1 до 999.</string>
+    <string name="initial_score">Начальная сила · %1$d из 10</string>
+    <string name="initial_strength">Начальная сила семьи</string>
+    <string name="current_strength">Текущая сила · %1$d из 10</string>
+    <string name="strength_hint">Чтобы обновить оценку, добавьте осмотр.</string>
+    <string name="breed">Порода</string>
+    <string name="temperament">Миролюбивость</string>
+    <string name="queen_presence">Наличие матки</string>
+    <string name="queen_code">Идентификатор матки</string>
+    <string name="queen_color">Цвет матки</string>
+    <string name="queen_age">Возраст матки, мес.</string>
+    <string name="inspection_no_hive">Чтобы записать осмотр, сначала добавьте пасеку и улей.</string>
+    <string name="open_apiaries">Открыть пасеки</string>
+    <string name="choose_hive">Выбрать улей</string>
+    <string name="future_date">Выберите сегодняшний день или более раннюю дату.</string>
+    <string name="strength_value">Сила семьи · %1$d из 10</string>
+    <string name="rate_strength">Оценить силу семьи</string>
+    <string name="honey_kg">Мёд, кг</string>
+    <string name="wax_kg">Воск, кг</string>
+    <string name="quality">Качество мёда</string>
+    <string name="invalid_honey">Укажите положительный вес с точностью до грамма.</string>
+    <string name="choose_work">Выберите тип работы</string>
+    <string name="event_title">Название события</string>
+    <string name="remind_today">Напомнить в день события</string>
+    <string name="reminder_time">Время напоминания</string>
+    <string name="reminder_expired">Время уже прошло. Выберите будущее время или отключите напоминание.</string>
+    <string name="reminder_disabled">Уведомления отключены. Включите их, чтобы получать напоминания.</string>
+    <string name="reminder_settings">Настройки напоминаний</string>
+    <string name="inspection_notes">Заметки осмотра</string>
+    <string name="description">Описание</string>
+    <string name="brood_frames">Рамки с расплодом</string>
+    <string name="honey_frames">Рамки с мёдом</string>
+    <string name="pollen_frames">Рамки с пергой</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel_inspection">Отменить осмотр</string>
+    <string name="select_date">Выбрать</string>
+    <string name="yes">Да</string>
+    <string name="no">Нет</string>
+    <string name="unspecified">Не указано</string>
+    <string name="set_date">Указать дату · %1$s</string>
+    <string name="clear_date">Убрать дату</string>
+    <string name="quantity_field">%1$s, %2$s</string>
+    <string name="settings_unavailable">Не удалось открыть настройки Android.</string>
 </resources>

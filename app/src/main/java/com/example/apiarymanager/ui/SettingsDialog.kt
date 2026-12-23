@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -30,7 +32,7 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
     val options by model.reminderSettings.collectAsStateWithLifecycle()
     val error by model.reminderError.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(model.reminders.allowed()) }
-    var feedback by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<Int?>(null) }
     LifecycleResumeEffect(model) {
         allowed = model.reminders.allowed()
         onPauseOrDispose { }
@@ -38,18 +40,18 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = model.reminders.allowed()
         model.configure(options.copy(enabled = granted && allowed))
-        feedback = if (granted && allowed) "" else "Уведомления отключены в Android."
+        feedback = if (granted && allowed) null else R.string.notifications_disabled
     }
 
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Настройки") },
+        title = { Text(stringResource(R.string.settings)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Heading("Напоминания") }
+                    Box(Modifier.weight(1f)) { Heading(stringResource(R.string.reminders)) }
                     Switch(checked = options.enabled, onCheckedChange = { enable ->
-                        feedback = ""
+                        feedback = null
                         if (enable && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
                                 context, Manifest.permission.POST_NOTIFICATIONS
                             ) != PackageManager.PERMISSION_GRANTED) {
@@ -59,9 +61,9 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
                         }
                     })
                 }
-                Text("Уведомления о работах в день события по местному времени. Android может задержать доставку.")
-                if (!allowed && (options.enabled || feedback.isNotEmpty())) {
-                    if (options.enabled) Text("Уведомления отключены в Android.")
+                Text(stringResource(R.string.reminder_hint))
+                if (!allowed && (options.enabled || feedback != null)) {
+                    if (options.enabled) Text(stringResource(R.string.notifications_disabled))
                     TextButton(onClick = {
                         val intent = if (Build.VERSION.SDK_INT >= 26) {
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -70,42 +72,46 @@ internal fun SettingsDialog(model: JournalViewModel, close: () -> Unit) {
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                 "package:${context.packageName}".toUri())
                         }
-                        context.startActivity(intent)
-                    }) { Text("Настройки Android") }
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            feedback = R.string.settings_unavailable
+                        }
+                    }) { Text(stringResource(R.string.android_settings)) }
                 }
                 if (options.enabled && allowed) {
-                    Text("Время работы выбирается в событии. Сезонные уведомления запланированы на 09:00.")
-                    SeasonalOption("Признаки роения · май — июль", options.swarm) {
+                    Text(stringResource(R.string.seasonal_hint))
+                    SeasonalOption(stringResource(R.string.swarm_setting), options.swarm) {
                         model.configure(options.copy(swarm = it))
                     }
-                    Text("По последнему осмотру за 14 дней с отметкой о роении.")
-                    SeasonalOption("Подготовка к зиме · 1 сентября", options.winter) {
+                    Text(stringResource(R.string.swarm_hint))
+                    SeasonalOption(stringResource(R.string.winter_setting), options.winter) {
                         model.configure(options.copy(winter = it))
                     }
                     Button(onClick = {
-                        feedback = if (model.reminders.test()) "Проверьте панель уведомлений."
-                        else "Проверьте разрешение на уведомления."
-                    }) { Text("Проверить уведомление") }
+                        feedback = if (model.reminders.test()) R.string.check_notifications
+                        else R.string.check_permission
+                    }) { Text(stringResource(R.string.test_notification)) }
                 }
-                if (feedback.isNotBlank()) Text(feedback)
+                feedback?.let { Text(stringResource(it)) }
                 if (error) {
-                    Text("Не удалось обновить напоминания.", color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = model::refreshReminders) { Text("Повторить") }
+                    Text(stringResource(R.string.reminder_error), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = model::refreshReminders) { Text(stringResource(R.string.retry)) }
                 }
                 HorizontalDivider()
                 FileTransferPanel(model)
                 HorizontalDivider()
-                Heading("Тема оформления")
+                Heading(stringResource(R.string.theme))
                 ThemeMode.entries.forEach { mode ->
                     TextButton(onClick = { model.chooseTheme(mode) }, modifier = Modifier.fillMaxWidth()) {
                         RadioButton(selected = theme == mode, onClick = null)
                         Spacer(Modifier.width(12.dp))
-                        Text(mode.title)
+                        Text(stringResource(mode.titleRes))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = close) { Text("Готово") } },
+        confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.done)) } },
     )
 }
 
@@ -119,7 +125,7 @@ internal fun ReminderTimeButton(label: String, minutes: Int, onChange: (Int) -> 
         TimePickerDialog(context, { _, hour, minute ->
             onChange(hour * 60 + minute)
         }, time.hour, time.minute, true).show()
-    }) { Text("$label · $time") }
+    }) { Text(stringResource(R.string.label_value, label, time)) }
 }
 
 @Composable
@@ -132,6 +138,16 @@ private fun SeasonalOption(label: String, value: Boolean, change: (Boolean) -> U
 
 @Composable
 private fun FileTransferPanel(model: JournalViewModel) {
+    val fileName = stringResource(R.string.export_filename, java.time.LocalDate.now())
+    var unavailable by remember { mutableStateOf(false) }
+    fun openPicker(launch: () -> Unit) {
+        unavailable = false
+        try {
+            launch()
+        } catch (_: android.content.ActivityNotFoundException) {
+            unavailable = true
+        }
+    }
     val state by model.transferState.collectAsStateWithLifecycle()
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
         it?.let(model::export)
@@ -139,41 +155,42 @@ private fun FileTransferPanel(model: JournalViewModel) {
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         it?.let(model::inspectFile)
     }
-    Heading("Синхронизация данных")
-    Text("JSON содержит записи, адреса и заметки. Фото, аудио и видео остаются на устройстве. Храните файл в надёжном месте.",
+    Heading(stringResource(R.string.sync))
+    Text(stringResource(R.string.sync_privacy),
         style = MaterialTheme.typography.bodySmall)
     val enabled = !state.busy && state.preview == null
-    OutlinedButton(onClick = { export.launch("ApiaryManager-${java.time.LocalDate.now()}.json") },
-        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Экспорт данных") }
-    OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Импорт данных") }
+    OutlinedButton(onClick = { openPicker { export.launch(fileName) } },
+        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_records)) }
+    OutlinedButton(onClick = { openPicker { importFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } },
+        enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_records)) }
     if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    if (state.message.isNotEmpty()) Text(state.message)
+    if (unavailable) Text(stringResource(R.string.picker_error))
+    else if (state.message.isNotEmpty()) Text(state.message)
     val preview = state.preview ?: return
     var preferFile by remember(preview) { mutableStateOf(false) }
     val changes = if (preferFile) preview.incomingChanges else preview.changes
     AlertDialog(
         onDismissRequest = model::cancelImport,
-        title = { Text("Импортировать данные?") },
+        title = { Text(stringResource(R.string.confirm_import)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Записи будут объединены с журналом на устройстве.")
+                Text(stringResource(R.string.merge_hint))
                 if (preview.conflicts > 0) {
-                    Text("Конфликтов — ${preview.conflicts}. Выберите версию для всех спорных записей.")
+                    Text(stringResource(R.string.conflicts, preview.conflicts))
                     listOf(false, true).forEach { fromFile ->
                         TextButton(onClick = { preferFile = fromFile }, modifier = Modifier.fillMaxWidth()) {
                             RadioButton(selected = preferFile == fromFile, onClick = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (fromFile) "Взять из файла" else "Оставить местные")
+                            Text(if (fromFile) stringResource(R.string.prefer_file) else stringResource(R.string.keep_local))
                         }
                     }
                 }
-                Text(changes.summary())
-                if (changes.deleted > 0) Text("Удаление записей нельзя отменить.",
+                Text(stringResource(R.string.changes_summary, changes.added, changes.updated, changes.deleted))
+                if (changes.deleted > 0) Text(stringResource(R.string.deletion_warning),
                     color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(onClick = { model.confirmImport(preferFile) }) { Text("Импортировать") } },
-        dismissButton = { TextButton(onClick = model::cancelImport) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = { model.confirmImport(preferFile) }) { Text(stringResource(R.string.apply_import)) } },
+        dismissButton = { TextButton(onClick = model::cancelImport) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.*
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +30,7 @@ internal fun CalendarScreen(
     data: Journal, add: (Long) -> Unit, edit: (Record) -> Unit, delete: (Record) -> Unit,
     toggle: (Event) -> Unit,
 ) {
+    val context = LocalContext.current
     val today = LocalDate.now()
     var start by rememberSaveable { mutableLongStateOf(today.withDayOfMonth(1).toEpochDay()) }
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -54,29 +57,29 @@ internal fun CalendarScreen(
         selected = null
     }
 
-    val empty = if (filters.count == 0) "За выбранный период записей нет."
-        else "За этот период нет записей с выбранными фильтрами."
+    val empty = if (filters.count == 0) stringResource(R.string.month_empty)
+        else stringResource(R.string.filtered_empty)
     RecordList(visible, empty, header = {
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { move(-1) }, enabled = start > LocalDate.of(1900, 1, 1).toEpochDay()) {
-                    Icon(painterResource(R.drawable.ic_back), "Предыдущий месяц")
+                    Icon(painterResource(R.drawable.ic_back), stringResource(R.string.previous_month))
                 }
                 Text(
-                    month.format(DateTimeFormatter.ofPattern("LLLL yyyy", russian)),
+                    month.format(DateTimeFormatter.ofPattern(stringResource(R.string.month_pattern), russian)),
                     modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 IconButton(onClick = { move(1) }, enabled = month < LocalDate.of(2100, 12, 1)) {
-                    Icon(painterResource(R.drawable.ic_chevron), "Следующий месяц")
+                    Icon(painterResource(R.drawable.ic_chevron), stringResource(R.string.next_month))
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { move(-12) }, enabled = month.year > 1900) { Text("Год назад") }
-                TextButton(onClick = { move(12) }, enabled = month.year < 2100) { Text("Год вперёд") }
+                TextButton(onClick = { move(-12) }, enabled = month.year > 1900) { Text(stringResource(R.string.previous_year)) }
+                TextButton(onClick = { move(12) }, enabled = month.year < 2100) { Text(stringResource(R.string.next_year)) }
             }
             Row {
-                listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+                listOf(stringResource(R.string.monday), stringResource(R.string.tuesday), stringResource(R.string.wednesday), stringResource(R.string.thursday), stringResource(R.string.friday), stringResource(R.string.saturday), stringResource(R.string.sunday)).forEach {
                     Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -84,7 +87,7 @@ internal fun CalendarScreen(
                 val direction = if (targetState > initialState) 1 else -1
                 (slideInHorizontally { direction * it / 3 } + fadeIn()) togetherWith
                     (slideOutHorizontally { -direction * it / 3 } + fadeOut())
-            }, label = "Месяц") { page ->
+            }, label = "month") { page ->
                 val pageMonth = LocalDate.ofEpochDay(page)
                 val marks = remember(page, matching) {
                     matching.filter { it.day in page until page + pageMonth.lengthOfMonth() }.groupBy { it.day }
@@ -132,23 +135,23 @@ internal fun CalendarScreen(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Heading(selected?.let(::formatDate) ?: "Записи за месяц") }
+            Box(Modifier.weight(1f)) { Heading(selected?.let(context::formatDate) ?: stringResource(R.string.month_records)) }
             TextButton(onClick = { expanded = !expanded }) {
                 Text(when {
-                    expanded -> "Скрыть фильтры"
-                    filters.count > 0 -> "Фильтры · ${filters.count}"
-                    else -> "Фильтры"
+                    expanded -> stringResource(R.string.collapse_filters)
+                    filters.count > 0 -> stringResource(R.string.filter_count, filters.count)
+                    else -> stringResource(R.string.filters)
                 })
             }
         }
         if (expanded) Panel {
-            val types = Work.entries.map { it.title } + listOf(NO_TYPE, INSPECTION, HARVEST)
-            Choice(type?.let { "Тип · $it" } ?: "Все типы", listOf(null) + types, { it ?: "Все типы" }) {
+            val types = Work.entries.map { it.stored } + listOf(NO_TYPE, INSPECTION, HARVEST)
+            Choice(type?.let { stringResource(R.string.type_value, context.workLabel(it)) } ?: stringResource(R.string.all_types), listOf(null) + types, { it?.let(context::workLabel) ?: stringResource(R.string.all_types) }) {
                 type = it
                 if (it == INSPECTION || it == HARVEST) status = null
             }
             if (type != INSPECTION && type != HARVEST) {
-                val statuses = mapOf(null to "Все статусы", false to "Запланированные", true to "Выполненные")
+                val statuses = mapOf(null to stringResource(R.string.all_statuses), false to stringResource(R.string.planned_filter), true to stringResource(R.string.completed_filter))
                 Choice(statuses.getValue(status), statuses.keys.toList(), { statuses.getValue(it) }) { status = it }
             }
             ApiaryFilter(data, apiary?.id) { id ->
@@ -157,29 +160,29 @@ internal fun CalendarScreen(
             }
             val hives = data.hives.filter { apiary == null || it.apiaryId == apiary.id }
             val label = { item: Hive ->
-                if (apiary == null) data.label(item) else item.name
+                if (apiary == null) context.hiveLabel(data, item) else context.hiveName(item)
             }
-            Choice(hive?.let(label) ?: "Все ульи", listOf(null) + hives, { it?.let(label) ?: "Все ульи" }) {
+            Choice(hive?.let(label) ?: stringResource(R.string.all_hives), listOf(null) + hives, { it?.let(label) ?: stringResource(R.string.all_hives) }) {
                 hiveId = it?.id
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Записей · ${visible.size}", Modifier.weight(1f))
+                Text(stringResource(R.string.record_count, visible.size), Modifier.weight(1f))
                 TextButton(enabled = filters.count > 0, onClick = {
                     type = null
                     status = null
                     apiaryId = null
                     hiveId = null
-                }) { Text("Сбросить фильтры") }
+                }) { Text(stringResource(R.string.reset_filters)) }
             }
         }
-        if (selected != null) TextButton(onClick = { selected = null }) { Text("Показать весь месяц") }
-        if (data.hives.isEmpty()) Text("Для планирования добавьте улей в разделе «Пасеки».")
+        if (selected != null) TextButton(onClick = { selected = null }) { Text(stringResource(R.string.full_month)) }
+        if (data.hives.isEmpty()) Text(stringResource(R.string.calendar_no_hive))
         else Button(
             onClick = { add(selected ?: today.toEpochDay().takeIf { it in start until end } ?: start) },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Добавить событие") }
+        ) { Text(stringResource(R.string.add_event)) }
     }) { entry ->
-        EntryCard(entry, edit, delete, data.mediaByInspection[entry.id].orEmpty(), data.hiveById[entry.hiveId]?.let(data::label), toggle)
+        EntryCard(entry, edit, delete, data.mediaByInspection[entry.id].orEmpty(), data.hiveById[entry.hiveId]?.let { context.hiveLabel(data, it) }, toggle)
     }
 }

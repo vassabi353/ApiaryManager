@@ -34,7 +34,7 @@ class TransferScreenTest {
         try {
             runBlocking {
                 source.dao().save(Apiary(name, "Север"))
-                file.writeText(FileSync(source).export())
+                file.writeText(FileSync(source, context.getString(R.string.legacy_quantity)).export())
             }
             waitFor("Настройки")
             compose.onNodeWithText("Настройки").performClick()
@@ -54,7 +54,7 @@ class TransferScreenTest {
             assertTrue(runBlocking { dao.apiaries().any { it.name == name } })
             compose.runOnIdle { model.export(uri) }
             waitFor("Журнал сохранён")
-            val result = file.inputStream().use { JournalFile.read(it) }
+            val result = file.inputStream().use { JournalFile.read(it, context.getString(R.string.legacy_quantity)) }
             assertTrue(result.live().values.any { it.contains(name) })
         } finally {
             source.close()

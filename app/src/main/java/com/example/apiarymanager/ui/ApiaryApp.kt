@@ -1,5 +1,8 @@
 package com.example.apiarymanager.ui
 
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.TextAutoSize
@@ -21,15 +24,15 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private enum class Section(val label: String, val icon: Int) {
-    Apiaries("Пасеки", R.drawable.ic_apiaries),
-    Inspection("Осмотр", R.drawable.ic_inspection),
-    Calendar("Календарь", R.drawable.ic_calendar),
-    Statistics("Статистика", R.drawable.ic_statistics),
+private enum class Section(@get:StringRes val labelRes: Int, val icon: Int) {
+    Apiaries(R.string.apiaries, R.drawable.ic_apiaries),
+    Inspection(R.string.inspection, R.drawable.ic_inspection),
+    Calendar(R.string.calendar, R.drawable.ic_calendar),
+    Statistics(R.string.statistics, R.drawable.ic_statistics),
 }
 
-internal enum class Kind(val title: String) {
-    Family("Пчелиная семья"), Apiary("Пасека"), Hive("Улей"), Inspection("Осмотр"), Event("Событие"), Harvest("Откачка мёда")
+internal enum class Kind(@get:StringRes val titleRes: Int) {
+    Family(R.string.family), Apiary(R.string.apiary), Hive(R.string.hive), Inspection(R.string.inspection), Event(R.string.event), Harvest(R.string.harvest)
 }
 
 private fun Record.kind() = when (this) {
@@ -55,6 +58,7 @@ private fun Journal.find(kind: Kind?, id: Long): Record? = when (kind) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ApiaryApp(model: JournalViewModel) {
+    val context = LocalContext.current
     val loaded by model.journal.collectAsStateWithLifecycle()
     val failed by model.failed.collectAsStateWithLifecycle()
     val status by model.writeState.collectAsStateWithLifecycle()
@@ -84,7 +88,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
     if (failed || data == null) {
         Surface(Modifier.fillMaxSize()) {
             Box(contentAlignment = Alignment.Center) {
-                if (failed) Button(onClick = model::load) { Text("Ошибка чтения. Повторить") }
+                if (failed) Button(onClick = model::load) { Text(stringResource(R.string.read_retry)) }
                 else CircularProgressIndicator()
             }
         }
@@ -96,11 +100,11 @@ internal fun ApiaryApp(model: JournalViewModel) {
     val activeEditor = editor.takeUnless { deleting }
     val nested = activeEditor != null || apiary != null
     val title = when {
-        activeEditor != null -> activeEditor.title
-        hive != null -> hive.name
-        apiary != null -> "Ульи пасеки"
-        section == Section.Inspection -> "Новый осмотр"
-        else -> section.label
+        activeEditor != null -> stringResource(activeEditor.titleRes)
+        hive != null -> context.hiveName(hive)
+        apiary != null -> stringResource(R.string.apiary_hives)
+        section == Section.Inspection -> stringResource(R.string.new_inspection)
+        else -> stringResource(section.labelRes)
     }
 
     fun back() {
@@ -133,16 +137,20 @@ internal fun ApiaryApp(model: JournalViewModel) {
     fun edit(record: Record) = open(record.kind(), record.id)
     fun remove(record: Record) = open(record.kind(), record.id, remove = true)
 
+    val writeError = stringResource(R.string.write_error)
+    val deleted = stringResource(R.string.deleted)
+    val saved = stringResource(R.string.saved)
+    val expiredReminder = stringResource(R.string.reminder_reopen)
     LaunchedEffect(status) {
         if (status == WriteState.Idle || status == WriteState.Saving) return@LaunchedEffect
         val message = when (status) {
-            WriteState.Failed -> "Не удалось изменить запись. Проверьте данные."
+            WriteState.Failed -> writeError
             WriteState.Deleted -> {
                 if (editor == Kind.Hive) hiveId = 0
                 if (editor == Kind.Apiary) apiaryId = 0
                 editor = null
                 deleting = false
-                "Запись удалена"
+                deleted
             }
             else -> {
                 if (section == Section.Inspection) {
@@ -151,7 +159,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
                     section = Section.Apiaries
                 }
                 editor = null
-                "Запись сохранена"
+                saved
             }
         }
         model.acknowledge()
@@ -168,20 +176,20 @@ internal fun ApiaryApp(model: JournalViewModel) {
 
     if (deleting && selected != null) {
         val details = when (selected) {
-            is Apiary -> "Пасека «${selected.name}», все её ульи, семьи, осмотры, события и откачки будут удалены."
-            is Hive -> "${selected.name} и его семья, осмотры, события и откачки будут удалены."
-            is BeeFamily -> "Удалить сведения о семье? История осмотров сохранится."
-            is Entry -> "Удалить запись за ${formatDate(selected.day)}?"
+            is Apiary -> stringResource(R.string.delete_apiary, selected.name)
+            is Hive -> stringResource(R.string.delete_hive, context.hiveName(selected))
+            is BeeFamily -> stringResource(R.string.delete_family)
+            is Entry -> stringResource(R.string.delete_entry, context.formatDate(selected.day))
         }
         AlertDialog(
             onDismissRequest = { if (!busy) { deleting = false; editor = null } },
-            title = { Text("Удаление записи") },
+            title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(details) },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { model.write(selected, delete = true) }) { Text("Удалить") }
+                TextButton(enabled = !busy, onClick = { model.write(selected, delete = true) }) { Text(stringResource(R.string.delete_record)) }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { deleting = false; editor = null }) { Text("Отмена") }
+                TextButton(enabled = !busy, onClick = { deleting = false; editor = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -193,11 +201,11 @@ internal fun ApiaryApp(model: JournalViewModel) {
                 title = { Text(title, maxLines = 2) },
                 navigationIcon = {
                     if (nested) IconButton(onClick = ::back, enabled = !busy) {
-                        Icon(painterResource(R.drawable.ic_back), "Назад")
+                        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
                     }
                 },
                 actions = {
-                    if (!nested) TextButton(onClick = { settings = true }) { Text("Настройки") }
+                    if (!nested) TextButton(onClick = { settings = true }) { Text(stringResource(R.string.settings)) }
                 },
             )
         },
@@ -210,7 +218,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
                         enabled = !busy,
                         icon = { Icon(painterResource(destination.icon), null) },
                         label = {
-                            Text(destination.label, maxLines = 1,
+                            Text(stringResource(destination.labelRes), maxLines = 1,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 12.sp))
                         },
                     )
@@ -244,7 +252,7 @@ internal fun ApiaryApp(model: JournalViewModel) {
                                 val changed = it.copy(completed = !it.completed)
                                 if (changed.hasExpiredReminder()) {
                                     edit(it)
-                                    scope.launch { snackbar.showSnackbar("Снимите отметку выполнения и измените или отключите напоминание.") }
+                                    scope.launch { snackbar.showSnackbar(expiredReminder) }
                                 } else model.write(changed)
                             }
                         }

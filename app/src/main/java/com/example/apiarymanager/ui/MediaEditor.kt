@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -29,7 +31,7 @@ internal fun MediaEditor(
     val files = remember { MediaFiles(context.filesDir) }
     val scope = rememberCoroutineScope()
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf<AudioNote?>(null) }
     var started by remember { mutableLongStateOf(0) }
@@ -38,14 +40,14 @@ internal fun MediaEditor(
     fun attach(read: suspend () -> List<MediaAttachment>) {
         loading = true
         onBusy(true)
-        message = ""
+        message = null
         scope.launch {
             try {
                 change(items + withContext(Dispatchers.IO) { read() })
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                message = "Не удалось добавить файл. Проверьте формат и свободное место."
+                message = R.string.attachment_error
             } finally {
                 loading = false
                 onBusy(false)
@@ -88,7 +90,7 @@ internal fun MediaEditor(
     val video = rememberLauncherForActivityResult(PickVisualMedia()) { pick(listOfNotNull(it), MediaKind.VIDEO) }
 
     fun launchMedia(kind: MediaKind, camera: Boolean) {
-        message = ""
+        message = null
         try {
             if (camera) {
                 val file = files.create(folder, kind)
@@ -99,7 +101,7 @@ internal fun MediaEditor(
             else video.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly))
         } catch (_: Exception) {
             result(false, kind)
-            message = if (camera) "Камера недоступна" else "Не удалось открыть выбор файлов"
+            message = if (camera) R.string.camera_error else R.string.picker_error
         }
     }
 
@@ -110,11 +112,11 @@ internal fun MediaEditor(
             started = SystemClock.elapsedRealtime()
             recording = note
             onBusy(true)
-            message = ""
-        } catch (_: Exception) { message = "Не удалось начать запись. Проверьте доступ к микрофону." }
+            message = null
+        } catch (_: Exception) { message = R.string.recording_error }
     }
     val permission = rememberLauncherForActivityResult(RequestPermission()) {
-        if (it) start() else message = "Нет доступа к микрофону. Осмотр можно сохранить без аудиозаметки."
+        if (it) start() else message = R.string.microphone_denied
     }
     LifecycleStartEffect(folder) {
         onStopOrDispose {
@@ -122,19 +124,19 @@ internal fun MediaEditor(
                 it.cancel()
                 recording = null
                 onBusy(false)
-                message = "Незавершённая запись отменена"
+                message = R.string.recording_cancelled
             }
         }
     }
     Panel {
-        Heading("Медиаматериалы")
+        Heading(stringResource(R.string.media))
         listOf(MediaKind.PHOTO, MediaKind.VIDEO).forEach { kind ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ launchMedia(kind, true) }, Modifier.weight(1f), enabled) {
-                    Text(if (kind == MediaKind.PHOTO) "Снять фото" else "Снять видео")
+                    Text(if (kind == MediaKind.PHOTO) stringResource(R.string.take_photo) else stringResource(R.string.record_video))
                 }
                 OutlinedButton({ launchMedia(kind, false) }, Modifier.weight(1f), enabled) {
-                    Text(if (kind == MediaKind.PHOTO) "Выбрать фото" else "Выбрать видео")
+                    Text(if (kind == MediaKind.PHOTO) stringResource(R.string.choose_photo) else stringResource(R.string.choose_video))
                 }
             }
         }
@@ -144,7 +146,7 @@ internal fun MediaEditor(
                 val mic = Manifest.permission.RECORD_AUDIO
                 if (ContextCompat.checkSelfPermission(context, mic) == PackageManager.PERMISSION_GRANTED) start()
                 else permission.launch(mic)
-            }, Modifier.fillMaxWidth(), enabled) { Text("Записать аудиозаметку") }
+            }, Modifier.fillMaxWidth(), enabled) { Text(stringResource(R.string.record_audio)) }
         } else {
             var time by remember { mutableLongStateOf(0) }
             LaunchedEffect(note) {
@@ -158,12 +160,12 @@ internal fun MediaEditor(
                 try { captured(note.finish(), MediaKind.AUDIO) }
                 catch (_: Exception) {
                     onBusy(false)
-                    message = "Не удалось сохранить запись. Попробуйте записать ещё раз."
+                    message = R.string.audio_save_error
                 }
-            }, Modifier.fillMaxWidth()) { Text("Завершить запись · ${elapsed(time)}") }
+            }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.stop_recording, elapsed(time))) }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
+        message?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         MediaList(items, folder, change.takeIf { enabled })
     }
 }

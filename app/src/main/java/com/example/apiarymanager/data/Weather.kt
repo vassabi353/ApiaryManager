@@ -1,5 +1,7 @@
 package com.example.apiarymanager.data
 
+import com.example.apiarymanager.R
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -17,13 +19,21 @@ internal data class DailyWeather(
 internal sealed interface Weather {
     data object Loading : Weather
     data class Forecast(val place: String, val days: List<DailyWeather>) : Weather
-    data class Error(val message: String) : Weather
+    data class Error(@get:StringRes val messageRes: Int) : Weather
 }
 
 /** Запрашивает только указанное пользователем место, без доступа к GPS устройства. */
 internal class WeatherRepository(private val request: (String) -> JSONObject = ::getJson) {
-    suspend fun forecast(location: String): Weather = withContext(Dispatchers.IO) {
-        if (!validLocation(location)) return@withContext Weather.Error("Проверьте координаты пасеки.")
+    suspend fun forecast(location: String): Weather = try {
+        load(location)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        Weather.Error(R.string.weather_offline)
+    }
+
+    private suspend fun load(location: String): Weather = withContext(Dispatchers.IO) {
+        if (!validLocation(location)) return@withContext Weather.Error(R.string.weather_coordinates)
         val coords = coordinates(location)
         val place: String
         val latitude: Double
@@ -36,7 +46,7 @@ internal class WeatherRepository(private val request: (String) -> JSONObject = :
             val name = URLEncoder.encode(location.trim(), "UTF-8")
             val result = request("https://geocoding-api.open-meteo.com/v1/search?name=$name&count=1&language=ru")
                 .optJSONArray("results")?.optJSONObject(0)
-                ?: return@withContext Weather.Error("Место не найдено. Укажите населённый пункт или координаты в карточке пасеки.")
+                ?: return@withContext Weather.Error(R.string.weather_missing)
             latitude = result.getDouble("latitude")
             longitude = result.getDouble("longitude")
             place = listOf("name", "admin1", "country").map { result.optString(it) }

@@ -159,7 +159,11 @@ abstract class JournalDatabase : RoomDatabase() {
 }
 
 /** Читает все таблицы в одной транзакции, чтобы экран не увидел половину каскадного удаления. */
-class JournalRepository(private val database: JournalDatabase, private val files: MediaFiles? = null) {
+class JournalRepository(
+    private val database: JournalDatabase,
+    private val legacyFormat: String,
+    private val files: MediaFiles? = null,
+) {
     private val dao = database.dao()
     val journal = database.invalidationTracker.createFlow("Apiary", "Hive", "BeeFamily", "Inspection", "Event", "Harvest", "MediaAttachment")
         .map { snapshot() }
@@ -223,7 +227,7 @@ class JournalRepository(private val database: JournalDatabase, private val files
                     dao.attach(draft.items.map { it.copy(inspectionId = id) })
                 }
             }
-            is Event -> if (delete) dao.delete(record) else dao.save(record.compatibleFields().normalized())
+            is Event -> if (delete) dao.delete(record) else dao.save(record.compatibleFields(legacyFormat).normalized())
             is Harvest -> if (delete) dao.delete(record) else dao.save(record)
         }
     }

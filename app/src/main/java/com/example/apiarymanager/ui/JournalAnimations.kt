@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -20,17 +22,18 @@ import kotlin.math.*
 internal fun Swarm(strength: Int, previous: Int) {
     val population = remember { Animatable(previous.toFloat()) }
     LaunchedEffect(strength) { population.animateTo(strength.toFloat(), tween(650)) }
-    val flight = rememberInfiniteTransition(label = "Рой")
+    val flight = rememberInfiniteTransition(label = "swarm")
     val phase by flight.animateFloat(0f, 2f * PI.toFloat(),
-        infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "Полёт")
+        infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "flight")
+    val description = stringResource(R.string.swarm_count, strength)
     val colors = MaterialTheme.colorScheme
     Column {
         Row {
-            Text("Сила семьи", Modifier.weight(1f))
-            Text("$strength из 10", color = colors.primary)
+            Text(stringResource(R.string.strength), Modifier.weight(1f))
+            Text(stringResource(R.string.strength_score, strength), color = colors.primary)
         }
         Canvas(Modifier.fillMaxWidth().height(40.dp).semantics {
-            contentDescription = "Пчёл в рое · $strength из 10"
+            contentDescription = description
         }) {
             val step = size.width / 10
             val r = min(step / 4.5f, 7.dp.toPx())
@@ -65,15 +68,16 @@ internal fun DayMarks(planned: Boolean, done: Boolean, modifier: Modifier) {
     var entered by remember { mutableStateOf(false) }
     if (!entered && !planned && !done) return
     LaunchedEffect(Unit) { entered = true }
-    val dot by animateFloatAsState(if (planned && entered) 1f else 0f, tween(290), label = "План")
-    val tick by animateFloatAsState(if (done && entered) 1f else 0f, tween(290), label = "Выполнено")
+    val dot by animateFloatAsState(if (planned && entered) 1f else 0f, tween(290), label = "planned")
+    val tick by animateFloatAsState(if (done && entered) 1f else 0f, tween(290), label = "completed")
+    val description = stringResource(when {
+        planned && done -> R.string.day_mixed
+        planned -> R.string.day_planned
+        else -> R.string.day_done
+    })
     val colors = MaterialTheme.colorScheme
     Canvas(modifier.size(24.dp, 9.dp).semantics {
-        if (planned || done) contentDescription = when {
-            planned && done -> "Есть план и выполненные работы"
-            planned -> "Есть запланированные работы"
-            else -> "Есть выполненные записи"
-        }
+        if (planned || done) contentDescription = description
     }) {
         val x = center.x
         val y = center.y

@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -122,13 +124,13 @@ private class RecordAdapter<T>(
 @Composable
 internal fun Actions(onEdit: () -> Unit, onDelete: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = onEdit) { Text("Изменить") }
-        TextButton(onClick = onDelete) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = onEdit) { Text(stringResource(R.string.edit)) }
+        TextButton(onClick = onDelete) { Text(stringResource(R.string.delete_record), color = MaterialTheme.colorScheme.error) }
     }
 }
 
 @Composable
-internal fun <T> Choice(label: String, items: List<T>, display: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Choice(label: String, items: List<T>, display: @Composable (T) -> String, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(label) }

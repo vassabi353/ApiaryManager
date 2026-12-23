@@ -33,9 +33,21 @@ class ExternalTest {
             JSONObject("""{"daily":{"time":["2026-12-18"],"temperature_2m_min":[-3],"temperature_2m_max":[2]}}""")
         }.forecast("55.75, 37.62") as Weather.Forecast
         assertEquals(-3, forecast.days.single().low)
-        assertEquals("18 декабря 2026", formatDate(forecast.days.single().date.toEpochDay()))
+        assertEquals("18 декабря 2026", InstrumentationRegistry.getInstrumentation().targetContext.formatDate(forecast.days.single().date.toEpochDay()))
         assertTrue(WeatherRepository { JSONObject() }.forecast("Неизвестно") is Weather.Error)
         assertNull(coordinates("91, 45"))
+    }
+
+    @Test
+    fun offlineForecastIsRecoverable() = runBlocking {
+        var online = false
+        val repository = WeatherRepository {
+            if (!online) throw java.net.UnknownHostException()
+            JSONObject("""{"daily":{"time":["2026-12-18"],"temperature_2m_min":[-3],"temperature_2m_max":[2]}}""")
+        }
+        assertEquals(Weather.Error(R.string.weather_offline), repository.forecast("55, 37"))
+        online = true
+        assertTrue(repository.forecast("55, 37") is Weather.Forecast)
     }
 
     @Test

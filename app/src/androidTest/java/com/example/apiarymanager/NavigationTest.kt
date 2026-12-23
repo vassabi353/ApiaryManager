@@ -1,9 +1,14 @@
 package com.example.apiarymanager
 
 import androidx.compose.ui.test.*
+import com.example.apiarymanager.ui.JournalViewModel
+import com.example.apiarymanager.ui.ThemeMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.espresso.Espresso
+import androidx.test.espresso.action.ViewActions.swipeUp
+import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
+import androidx.recyclerview.widget.RecyclerView
 import com.example.apiarymanager.data.JournalDatabase
 import com.example.apiarymanager.data.Apiary
 import com.example.apiarymanager.data.Hive
@@ -103,11 +108,39 @@ class NavigationTest {
         tap("Статистика")
         waitFor("Всего собрано 2,75 кг")
         tap("Календарь")
-        waitFor("Отметить выполненным")
-        compose.onNodeWithContentDescription("Есть план и выполненные работы").assertExists()
-        compose.onNodeWithText("Отметить выполненным").performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Выполнено")
-        compose.onNodeWithContentDescription("Есть выполненные записи").assertExists()
+        // В журнале могут быть записи за предыдущие дни. RecyclerView создаёт строки по мере прокрутки.
+        val today = java.time.LocalDate.now().dayOfMonth.toString()
+        val app = compose.activity.application
+        val finish = app.getString(R.string.finish_event)
+        tap(today)
+        compose.onNodeWithText(today).assertIsSelected()
+            .assert(hasContentDescription(app.getString(R.string.day_mixed)))
+        if (compose.onAllNodesWithText(finish).fetchSemanticsNodes().isEmpty()) {
+            Espresso.onView(isAssignableFrom(RecyclerView::class.java)).perform(swipeUp())
+        }
+        waitFor(finish)
+        compose.onNodeWithText(finish).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(app.getString(R.string.completed))
+        compose.onNodeWithText(today).assert(hasContentDescription(app.getString(R.string.day_done)))
+    }
+
+    @Test
+    fun lightAndDarkThemeSurviveRecreation() {
+        val app = compose.activity.application
+        fun model() = androidx.lifecycle.ViewModelProvider(compose.activity)[JournalViewModel::class.java]
+        val previous = compose.runOnIdle { model().theme.value }
+        try {
+            for (mode in listOf(ThemeMode.Dark, ThemeMode.Light)) {
+                tap(app.getString(R.string.settings))
+                compose.onNodeWithText(app.getString(mode.titleRes)).performScrollTo().performClick()
+                tap(app.getString(R.string.done))
+                compose.activityRule.scenario.recreate()
+                waitFor(app.getString(R.string.settings))
+                compose.runOnIdle { org.junit.Assert.assertEquals(mode, model().theme.value) }
+            }
+        } finally {
+            compose.runOnIdle { model().chooseTheme(previous) }
+        }
     }
 
     @Test

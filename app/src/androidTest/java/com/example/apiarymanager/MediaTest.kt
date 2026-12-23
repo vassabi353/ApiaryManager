@@ -26,14 +26,14 @@ class MediaTest {
             db.dao().save(Apiary("Юг", "Сочи", 1))
             db.dao().insertHive(Hive(1, "1", "Рута", 12, 1))
             db.dao().save(Inspection(1, 20000, 6, "До обновления"))
-            val original = JournalRepository(db).snapshot()
+            val original = JournalRepository(db, context.getString(R.string.legacy_quantity)).snapshot()
             db.close()
             context.openOrCreateDatabase(name, 0, null).use {
                 it.execSQL("DROP TABLE MediaAttachment")
                 it.version = 5
             }
             db = open()
-            val repo = JournalRepository(db, files)
+            val repo = JournalRepository(db, context.getString(R.string.legacy_quantity), files)
             assertEquals(original, repo.snapshot())
             val folder = uuid()
             val photos = listOf("Матка", "Улей").map { category ->
@@ -52,20 +52,20 @@ class MediaTest {
             repo.write(inspection, false, MediaDraft(folder, photos))
             db.close()
             db = open()
-            val reopened = JournalRepository(db, files)
+            val reopened = JournalRepository(db, context.getString(R.string.legacy_quantity), files)
             val saved = reopened.snapshot()
             val row = saved.inspections.single { it.notes == "Сегодня" }
             val items = saved.mediaByInspection.getValue(row.id)
             assertEquals(photos.map { it.copy(inspectionId = row.id) }.toSet(), items.toSet())
             assertTrue(items.all { files.resolve(it).isFile })
-            val local = FileSync(db)
-            val other = FileSync(remote)
+            val local = FileSync(db, context.getString(R.string.legacy_quantity))
+            val other = FileSync(remote, context.getString(R.string.legacy_quantity))
             val json = local.export()
             assertFalse(items.any { it.fileName in json })
-            other.apply(other.preview(JournalFile.read(json.byteInputStream())))
+            other.apply(other.preview(JournalFile.read(json.byteInputStream(), context.getString(R.string.legacy_quantity))))
             val copy = remote.dao().inspections().single { it.notes == "Сегодня" }
             remote.dao().save(copy.copy(notes = "После импорта"))
-            local.apply(local.preview(JournalFile.read(other.export().byteInputStream())))
+            local.apply(local.preview(JournalFile.read(other.export().byteInputStream(), context.getString(R.string.legacy_quantity))))
             assertEquals("После импорта", db.dao().inspections().single { it.id == row.id }.notes)
             assertEquals(items, db.dao().attachments())
             val updated = row.copy(notes = "Правка")

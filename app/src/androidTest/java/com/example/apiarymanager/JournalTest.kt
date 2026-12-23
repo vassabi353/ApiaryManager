@@ -14,7 +14,7 @@ class JournalTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
         try {
-            val repo = JournalRepository(db)
+            val repo = JournalRepository(db, context.getString(R.string.legacy_quantity))
             val dao = db.dao()
             dao.save(Apiary("Лес", "Москва", 1))
             dao.insertHive(Hive(1, "7", "Рута", 10, 1))
@@ -79,7 +79,7 @@ class JournalTest {
                     .addMigrations(JournalDatabase.migrateReminders(context), JournalDatabase.expandJournal,
                         JournalDatabase.fileMigration(3), JournalDatabase.addMedia).build()
                 try {
-                    val journal = JournalRepository(db).snapshot()
+                    val journal = JournalRepository(db, context.getString(R.string.legacy_quantity)).snapshot()
                     assertEquals(8, journal.familyByHive.getValue(7).strength)
                     assertEquals(2, journal.inspections.size)
                     assertEquals("Заметка", journal.events.single().notes)
@@ -121,7 +121,7 @@ class JournalTest {
                 dao.save(dao.harvests().single().copy(grams = 2500))
             }
             withDatabase { database ->
-                val repository = JournalRepository(database)
+                val repository = JournalRepository(database, context.getString(R.string.legacy_quantity))
                 val journal = repository.snapshot()
                 assertEquals("Лесная", journal.apiaries.first().name)
                 assertEquals(15, journal.families.single().queenMonths)

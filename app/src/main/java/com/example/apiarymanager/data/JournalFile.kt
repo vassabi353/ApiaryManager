@@ -1,5 +1,6 @@
 package com.example.apiarymanager.data
 
+import com.example.apiarymanager.R
 import android.util.JsonReader
 import android.util.JsonToken
 import org.json.JSONArray
@@ -15,8 +16,8 @@ internal fun Versions.live(): Rows = mapNotNull { (key, revision) ->
     revision.body?.let { key to it }
 }.toMap()
 
-internal fun Versions.checked(): Versions {
-    val clean = live().checkedJournal()
+internal fun Versions.checked(legacyFormat: String): Versions {
+    val clean = live().checkedJournal(legacyFormat)
     return mapValues { (key, revision) -> revision.copy(body = clean[key]) }
 }
 
@@ -38,7 +39,7 @@ internal object JournalFile {
     }
 
     fun encode(records: Versions): String {
-        if (records.size > MAX_RECORDS) throw SyncIssue("В журнале больше 30 000 записей с учётом удалённых.")
+        if (records.size > MAX_RECORDS) throw SyncIssue(R.string.file_record_limit)
         val rows = JSONObject()
         records.forEach { (key, record) ->
             require(record.stamp.size <= 256)
@@ -53,23 +54,23 @@ internal object JournalFile {
         }
         val text = JSONObject().put("format", "ApiaryManager").put("version", 1)
             .put("records", rows).put("media", JSONArray()).put("checksum", checksum(records)).toString()
-        if (text.toByteArray().size > LIMIT) throw SyncIssue("Размер журнала превышает 8 МБ.")
+        if (text.toByteArray().size > LIMIT) throw SyncIssue(R.string.journal_too_large)
         return text
     }
 
-    fun read(input: InputStream): Versions {
+    fun read(input: InputStream, legacyFormat: String): Versions {
         val text = input.buffered().use { source ->
             val buffer = ByteArray(8192)
             val bytes = java.io.ByteArrayOutputStream()
             while (true) {
                 val n = source.read(buffer)
                 if (n < 0) break
-                if (bytes.size() + n > LIMIT) throw SyncIssue("Файл больше 8 МБ.")
+                if (bytes.size() + n > LIMIT) throw SyncIssue(R.string.file_too_large)
                 bytes.write(buffer, 0, n)
             }
             bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
         }
-        return decode(text)
+        return decode(text, legacyFormat)
     }
 
     private fun JsonReader.fields(expected: Set<String>? = null, block: (String) -> Unit) {
@@ -113,7 +114,7 @@ internal object JournalFile {
                         JsonToken.NULL -> { nextNull(); JSONObject.NULL }
                         JsonToken.STRING -> string()
                         JsonToken.NUMBER -> integer().also { require(it in Int.MIN_VALUE..Int.MAX_VALUE) }.toInt()
-                        else -> throw SyncIssue("Неверное значение поля $field.")
+                        else -> throw SyncIssue(R.string.invalid_field, field)
                     }
                     values.put(names.indexOf(field), value)
                 }
@@ -124,14 +125,14 @@ internal object JournalFile {
         return Revision(stamp, raw)
     }
 
-    private fun decode(text: String): Versions {
+    private fun decode(text: String, legacyFormat: String): Versions {
         val rows = linkedMapOf<String, Revision>()
         var expected = ""
         JsonReader(StringReader(text)).use { reader ->
             reader.fields(setOf("format", "version", "records", "media", "checksum")) { field ->
                 when (field) {
                     "format" -> require(reader.string() == "ApiaryManager")
-                    "version" -> if (reader.integer() != 1L) throw SyncIssue("Эта версия файла не поддерживается.")
+                    "version" -> if (reader.integer() != 1L) throw SyncIssue(R.string.unsupported_file)
                     "checksum" -> expected = reader.string()
                     "media" -> { reader.beginArray(); reader.endArray() }
                     "records" -> reader.fields { key ->
@@ -142,7 +143,7 @@ internal object JournalFile {
             }
             require(reader.peek() == JsonToken.END_DOCUMENT)
         }
-        if (checksum(rows) != expected) throw SyncIssue("Файл повреждён или изменён. Импорт отменён.")
-        return rows.checked()
+        if (checksum(rows) != expected) throw SyncIssue(R.string.corrupt_file)
+        return rows.checked(legacyFormat)
     }
 }

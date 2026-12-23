@@ -1,5 +1,8 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -31,7 +34,9 @@ internal fun RecordEditor(
     openSettings: () -> Unit = {},
     onApiaries: (() -> Unit)? = null,
 ) {
-    val event = (original as? Event)?.compatibleFields()
+    val context = LocalContext.current
+    val event = (original as? Event)?.compatibleFields(stringResource(R.string.legacy_quantity))
+    val hiveLabel = { item: Hive -> context.hiveLabel(data, item) }
     val entry = event ?: original as? Entry
     val id = original?.id ?: 0L
     var mediaBusy by remember { mutableStateOf(false) }
@@ -45,7 +50,7 @@ internal fun RecordEditor(
         else -> ""
     }) }
     var location by rememberSaveable { mutableStateOf((original as? Apiary)?.location.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf((original as? Hive)?.type ?: "Дадан") }
+    var type by rememberSaveable { mutableStateOf((original as? Hive)?.type ?: HiveType.DADAN.stored) }
     var frames by rememberSaveable { mutableStateOf((original as? Hive)?.frames?.toString().orEmpty()) }
     var selectedId by rememberSaveable { mutableLongStateOf(entry?.hiveId ?: hiveId) }
     var date by rememberSaveable { mutableLongStateOf(entry?.day ?: initialDay) }
@@ -92,29 +97,29 @@ internal fun RecordEditor(
     val extraError = when (kind) {
         Kind.Apiary -> when {
             location.isNotBlank() && !validLocation(location) ->
-                "Укажите адрес или координаты. Широта от −90 до 90, долгота от −180 до 180."
-            elevation.isNotEmpty() && elevation.toIntOrNull() !in -500..9000 -> "Укажите высоту от −500 до 9000 м."
-            (founded ?: today) > today -> "Дата основания не может быть в будущем."
+                stringResource(R.string.invalid_location)
+            elevation.isNotEmpty() && elevation.toIntOrNull() !in -500..9000 -> stringResource(R.string.invalid_elevation)
+            (founded ?: today) > today -> stringResource(R.string.invalid_founded)
             else -> null
         }
         Kind.Hive -> when {
-            (installed ?: today) > today -> "Улей ещё не установлен. Проверьте дату."
+            (installed ?: today) > today -> stringResource(R.string.invalid_installed)
             count != null && data.inspections.any { it.hiveId == id && !validFrames(count, it.brood, it.honey, it.pollen) } ->
-                "В осмотрах указано больше рамок. Проверьте количество."
+                stringResource(R.string.frames_in_use)
             else -> null
         }
         Kind.Family -> if (queenPresent == true && queenMonths.isNotEmpty() && queenMonths.toIntOrNull() !in 0..240)
-            "Введите возраст в месяцах от 0 до 240." else null
+            stringResource(R.string.invalid_queen_age) else null
         Kind.Inspection -> {
             val limit = hive?.frames ?: 999
             if (listOf(brood, honeyFrames, pollen).any { it.isNotEmpty() && it.toIntOrNull() == null } ||
                 !validFrames(limit, brood.toIntOrNull(), honeyFrames.toIntOrNull(), pollen.toIntOrNull()))
-                "Введите целые неотрицательные числа. Всего в улье до $limit рамок." else null
+                stringResource(R.string.invalid_frames, limit) else null
         }
-        Kind.Event -> if (notes.length > 2000) "Сократите описание до 2000 символов." else if (work?.unit != null && quantity.isNotEmpty() && !validQuantity(quantity))
-            "Введите положительное количество, до трёх знаков после запятой." else null
+        Kind.Event -> if (notes.length > 2000) stringResource(R.string.notes_limit) else if (work?.unit != null && quantity.isNotEmpty() && !validQuantity(quantity))
+            stringResource(R.string.invalid_quantity) else null
         Kind.Harvest -> if (waxGrams.isNotEmpty() && waxGrams != "0" && parseGrams(waxGrams) == null)
-            "Укажите вес воска в кг или 0." else null
+            stringResource(R.string.invalid_wax) else null
     }
     val checkTime = kind == Kind.Event && !completed && remind
     var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
@@ -137,96 +142,100 @@ internal fun RecordEditor(
     ScreenColumn {
         when (kind) {
             Kind.Apiary -> {
-                Field("Название пасеки", name, { name = it })
-                Field("Местоположение", location, { location = it })
-                Text("Для прогноза укажите населённый пункт или координаты, например 55.75, 37.62.",
+                Field(stringResource(R.string.apiary_name), name, { name = it })
+                Field(stringResource(R.string.location), location, { location = it })
+                Text(stringResource(R.string.location_hint),
                     style = MaterialTheme.typography.bodySmall)
-                Field("Высота над уровнем моря, м", elevation, { elevation = it }, limit = 5)
-                OptionalDate("Дата основания", founded) { founded = it }
+                Field(stringResource(R.string.elevation), elevation, { elevation = it }, limit = 5)
+                OptionalDate(stringResource(R.string.founded), founded) { founded = it }
             }
             Kind.Hive -> {
                 Heading(data.apiaryById[apiaryId]?.name.orEmpty())
-                Field("Номер улья", name, { name = it }, limit = 16)
-                if (duplicate) ErrorText("На этой пасеке уже есть улей с таким номером.")
-                Choice("Тип улья · $type", listOf("Дадан", "Рута", "Лежак", "Другой"), { it }) { type = it }
-                Field("Количество рамок", frames, { frames = it }, KeyboardType.Number, 3)
-                Field("Материал", material, { material = it })
-                Field("Состояние", condition, { condition = it })
-                OptionalDate("Дата установки", installed) { installed = it }
-                if (frames.isNotEmpty() && count == null) ErrorText("Введите число от 1 до 999.")
+                Field(stringResource(R.string.hive_number), name, { name = it }, limit = 16)
+                if (duplicate) ErrorText(stringResource(R.string.duplicate_hive))
+                Choice(stringResource(R.string.hive_type, context.hiveType(type)), HiveType.entries,
+                    { stringResource(it.titleRes) }) { type = it.stored }
+                Field(stringResource(R.string.frames), frames, { frames = it }, KeyboardType.Number, 3)
+                Field(stringResource(R.string.material), material, { material = it })
+                Field(stringResource(R.string.condition), condition, { condition = it })
+                OptionalDate(stringResource(R.string.installed), installed) { installed = it }
+                if (frames.isNotEmpty() && count == null) ErrorText(stringResource(R.string.invalid_capacity))
             }
             Kind.Family -> {
-                Heading(hive?.let(data::label).orEmpty())
+                Heading(hive?.let(hiveLabel).orEmpty())
                 if (original == null || !hasHistory) {
-                    Choice(strength?.let { "Начальная сила · $it из 10" } ?: "Начальная сила семьи",
-                        (1..10).toList(), { "$it из 10" }) { strength = it }
+                    Choice(strength?.let { stringResource(R.string.initial_score, it) } ?: stringResource(R.string.initial_strength),
+                        (1..10).toList(), { stringResource(R.string.strength_score, it) }) { strength = it }
                 }
-                if (hasHistory) {
-                    Text("Текущая сила · ${data.currentStrength(hiveId)} из 10")
-                    Text("Чтобы обновить оценку, добавьте осмотр.")
+                data.currentStrength(hiveId)?.takeIf { hasHistory }?.let { current ->
+                    Text(stringResource(R.string.current_strength, current))
+                    Text(stringResource(R.string.strength_hint))
                 }
-                Field("Порода", breed, { breed = it })
-                Field("Миролюбивость", temperament, { temperament = it })
-                Flag("Наличие матки", queenPresent) { queenPresent = it }
+                Field(stringResource(R.string.breed), breed, { breed = it })
+                Field(stringResource(R.string.temperament), temperament, { temperament = it })
+                Flag(stringResource(R.string.queen_presence), queenPresent) { queenPresent = it }
                 if (queenPresent == true) {
-                    Field("Идентификатор матки", queenCode, { queenCode = it })
-                    Field("Цвет матки", queenColor, { queenColor = it })
-                    Field("Возраст матки, мес.", queenMonths, { queenMonths = it }, KeyboardType.Number, 3)
+                    Field(stringResource(R.string.queen_code), queenCode, { queenCode = it })
+                    Field(stringResource(R.string.queen_color), queenColor, { queenColor = it })
+                    Field(stringResource(R.string.queen_age), queenMonths, { queenMonths = it }, KeyboardType.Number, 3)
                 }
             }
             else -> {
                 if (data.hives.isEmpty()) {
-                    Text("Чтобы записать осмотр, сначала добавьте пасеку и улей.")
-                    if (onApiaries != null) Button(onClick = onApiaries) { Text("Открыть пасеки") }
+                    Text(stringResource(R.string.inspection_no_hive))
+                    if (onApiaries != null) Button(onClick = onApiaries) { Text(stringResource(R.string.open_apiaries)) }
                     return@ScreenColumn
                 }
-                Choice(hive?.let(data::label) ?: "Выбрать улей", data.hives, data::label) { selectedId = it.id }
+                Choice(hive?.let(hiveLabel) ?: stringResource(R.string.choose_hive), data.hives, { hiveLabel(it) }) { selectedId = it.id }
                 DateField(date) { date = it }
-                if (kind != Kind.Event && future) ErrorText("Выберите сегодняшний день или более раннюю дату.")
+                if (kind != Kind.Event && future) ErrorText(stringResource(R.string.future_date))
                 when (kind) {
                     Kind.Inspection -> Choice(
-                        strength?.let { "Сила семьи · $it из 10" } ?: "Оценить силу семьи",
-                        (1..10).toList(), { "$it из 10" },
+                        strength?.let { stringResource(R.string.strength_value, it) } ?: stringResource(R.string.rate_strength),
+                        (1..10).toList(), { stringResource(R.string.strength_score, it) },
                     ) { strength = it }
                     Kind.Harvest -> {
-                        Field("Мёд, кг", honey, { honey = it }, KeyboardType.Decimal, 10)
-                        Field("Воск, кг", waxGrams, { waxGrams = it }, KeyboardType.Decimal, 10)
-                        Field("Качество мёда", quality, { quality = it })
-                        if (honey.isNotEmpty() && grams == null) ErrorText("Укажите положительный вес с точностью до грамма.")
+                        Field(stringResource(R.string.honey_kg), honey, { honey = it }, KeyboardType.Decimal, 10)
+                        Field(stringResource(R.string.wax_kg), waxGrams, { waxGrams = it }, KeyboardType.Decimal, 10)
+                        Field(stringResource(R.string.quality), quality, { quality = it })
+                        if (honey.isNotEmpty() && grams == null) ErrorText(stringResource(R.string.invalid_honey))
                     }
                     Kind.Event -> {
-                        Choice(work?.let { "Тип работы · ${it.title}" } ?: "Выберите тип работы",
-                            Work.entries.toList(), { it.title }) { selected ->
+                        val titles = Work.entries.associateWith { stringResource(it.titleRes) }
+                        Choice(work?.let { stringResource(R.string.work_value, titles.getValue(it)) } ?: stringResource(R.string.choose_work),
+                            Work.entries, { titles.getValue(it) }) { selected ->
                             if (work != selected) {
-                                if (name.isBlank() || name == workType) name = selected.title
-                                workType = selected.title
+                                if (name.isBlank() || name == workType || name == titles[work]) {
+                                    name = titles.getValue(selected)
+                                }
+                                workType = selected.stored
                                 quantity = ""
                             }
                         }
-                        Field("Название события", name, { name = it })
+                        Field(stringResource(R.string.event_title), name, { name = it })
                         if (work?.unit != null) {
-                            Field("${work.label}, ${work.unit}", quantity, { quantity = it }, KeyboardType.Decimal, 10)
+                            Field(stringResource(R.string.quantity_field, stringResource(work.labelRes), stringResource(work.unitRes)), quantity, { quantity = it }, KeyboardType.Decimal, 10)
                         }
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Checkbox(checked = completed, onCheckedChange = { completed = it })
-                            Text("Выполнено")
+                            Text(stringResource(R.string.completed))
                         }
                         if (!completed) {
                             Row(
                                 Modifier.toggleable(remind, role = Role.Switch) { remind = it },
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             ) {
-                                Text("Напомнить в день события", Modifier.weight(1f))
+                                Text(stringResource(R.string.remind_today), Modifier.weight(1f))
                                 Switch(checked = remind, onCheckedChange = null)
                             }
                             if (remind) {
-                                ReminderTimeButton("Время напоминания", minutes) { minutes = it }
+                                ReminderTimeButton(stringResource(R.string.reminder_time), minutes) { minutes = it }
                                 if (expired) {
-                                    ErrorText("Время уже прошло. Выберите будущее время или отключите напоминание.")
+                                    ErrorText(stringResource(R.string.reminder_expired))
                                 }
                                 if (!notificationsEnabled) {
-                                    Text("Уведомления отключены. Включите их, чтобы получать напоминания.")
-                                    TextButton(onClick = openSettings) { Text("Настройки напоминаний") }
+                                    Text(stringResource(R.string.reminder_disabled))
+                                    TextButton(onClick = openSettings) { Text(stringResource(R.string.reminder_settings)) }
                                 }
                             }
                         }
@@ -234,18 +243,18 @@ internal fun RecordEditor(
                     else -> Unit
                 }
                 Field(
-                    if (kind == Kind.Inspection) "Заметки осмотра" else "Описание",
+                    if (kind == Kind.Inspection) stringResource(R.string.inspection_notes) else stringResource(R.string.description),
                     notes, { notes = it }, limit = maxOf(2000, notes.length), multiline = true,
                 )
             }
         }
         if (kind == Kind.Inspection) {
-            Flag("Матка обнаружена", queenSeen) { queenSeen = it }
-            Field("Рамки с расплодом", brood, { brood = it }, KeyboardType.Number, 3)
-            Field("Рамки с мёдом", honeyFrames, { honeyFrames = it }, KeyboardType.Number, 3)
-            Field("Рамки с пергой", pollen, { pollen = it }, KeyboardType.Number, 3)
-            Field("Болезни и вредители", diseases, { diseases = it }, limit = 500, multiline = true)
-            Flag("Признаки роения", swarmSigns) { swarmSigns = it }
+            Flag(stringResource(R.string.queen_seen), queenSeen) { queenSeen = it }
+            Field(stringResource(R.string.brood_frames), brood, { brood = it }, KeyboardType.Number, 3)
+            Field(stringResource(R.string.honey_frames), honeyFrames, { honeyFrames = it }, KeyboardType.Number, 3)
+            Field(stringResource(R.string.pollen_frames), pollen, { pollen = it }, KeyboardType.Number, 3)
+            Field(stringResource(R.string.diseases), diseases, { diseases = it }, limit = 500, multiline = true)
+            Flag(stringResource(R.string.swarm_signs), swarmSigns) { swarmSigns = it }
             MediaEditor(mediaFolder, attachments, busy, { attachments = it }, { mediaBusy = it })
         }
         if (extraError != null) ErrorText(extraError)
@@ -271,9 +280,9 @@ internal fun RecordEditor(
                 else if (record is Inspection) saveInspection(record, MediaDraft(mediaFolder, attachments))
                 else onSave(record)
             },
-        ) { Text("Сохранить") }
+        ) { Text(stringResource(R.string.save)) }
         if (kind == Kind.Inspection) TextButton(onClick = cancelInspection, enabled = !busy,
-            modifier = Modifier.fillMaxWidth()) { Text("Отменить осмотр") }
+            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel_inspection)) }
     }
 }
 
@@ -307,7 +316,7 @@ private fun Field(
 @Composable
 private fun DateField(day: Long, onSelect: (Long) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) { Text(formatDate(day)) }
+    OutlinedButton(onClick = { show = true }, modifier = Modifier.fillMaxWidth()) { Text(LocalContext.current.formatDate(day)) }
     if (show) {
         val state = rememberDatePickerState(initialSelectedDateMillis = day * 86400000L)
         DatePickerDialog(
@@ -316,9 +325,9 @@ private fun DateField(day: Long, onSelect: (Long) -> Unit) {
                 TextButton(enabled = state.selectedDateMillis != null, onClick = {
                     state.selectedDateMillis?.let { onSelect(it / 86400000L) }
                     show = false
-                }) { Text("Выбрать") }
+                }) { Text(stringResource(R.string.select_date)) }
             },
-            dismissButton = { TextButton(onClick = { show = false }) { Text("Отмена") } },
+            dismissButton = { TextButton(onClick = { show = false }) { Text(stringResource(R.string.cancel)) } },
         ) { DatePicker(state) }
     }
 }
@@ -327,17 +336,17 @@ private fun String.clean() = trim().ifEmpty { null }
 
 @Composable
 private fun Flag(label: String, value: Boolean?, change: (Boolean?) -> Unit) {
-    val labels = mapOf(true to "Да", false to "Нет", null to "Не указано")
-    Choice("$label · ${labels[value]}", labels.keys.toList(), { labels.getValue(it) }, change)
+    val labels = mapOf(true to stringResource(R.string.yes), false to stringResource(R.string.no), null to stringResource(R.string.unspecified))
+    Choice(stringResource(R.string.label_value, label, labels.getValue(value)), labels.keys.toList(), { labels.getValue(it) }, change)
 }
 
 @Composable
 private fun OptionalDate(label: String, value: Long?, change: (Long?) -> Unit) {
     if (value == null) {
-        OutlinedButton(onClick = { change(LocalDate.now().toEpochDay()) }) { Text("Указать дату · $label") }
+        OutlinedButton(onClick = { change(LocalDate.now().toEpochDay()) }) { Text(stringResource(R.string.set_date, label)) }
     } else {
         Text(label)
         DateField(value) { change(it) }
-        TextButton(onClick = { change(null) }) { Text("Убрать дату") }
+        TextButton(onClick = { change(null) }) { Text(stringResource(R.string.clear_date)) }
     }
 }

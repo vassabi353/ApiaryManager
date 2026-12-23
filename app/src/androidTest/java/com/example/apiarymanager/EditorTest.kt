@@ -68,6 +68,42 @@ class EditorTest {
     }
 
     @Test
+    fun microphoneRefusalDoesNotBlockInspection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue(context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        var requests = 0
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                                             input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.RequestPermission)
+                    assertEquals(android.Manifest.permission.RECORD_AUDIO, input)
+                    requests++
+                    dispatchResult(requestCode, false)
+                }
+            }
+        }
+        var saved = false
+        val folder = java.util.UUID.randomUUID().toString()
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                RecordEditor(Kind.Inspection, journal, journal.inspections.single(), 1, 1, today, false,
+                    onSave = { fail() }, mediaFolder = folder,
+                    saveInspection = { _, draft -> saved = draft.items.isEmpty() })
+            }
+        }
+        compose.runOnIdle { assertEquals(0, requests) }
+        compose.onNodeWithText(context.getString(R.string.record_audio)).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.microphone_denied)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.save)).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, requests)
+            assertTrue(saved)
+        }
+    }
+
+    @Test
     fun expiredTimeBlocksSaveUntilDisabled() {
         val event = Event(1, today - 1, "Уход", false, "", 1, 567, "Другое")
         var saved: Event? = null

@@ -1,5 +1,8 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -9,33 +12,33 @@ import com.example.apiarymanager.data.Weather
 @Composable
 internal fun WeatherPanel(weather: Weather?, request: () -> Unit) {
     Panel {
-        Heading("Погода на пасеке")
+        Heading(stringResource(R.string.weather))
         when (weather) {
-            null -> Text("При запросе прогноза местоположение пасеки передаётся Open-Meteo.",
+            null -> Text(stringResource(R.string.weather_privacy),
                 style = MaterialTheme.typography.bodySmall)
             Weather.Loading -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Загружаем прогноз…")
+                Text(stringResource(R.string.weather_loading))
             }
-            is Weather.Error -> Text(weather.message, color = MaterialTheme.colorScheme.error)
+            is Weather.Error -> Text(stringResource(weather.messageRes), color = MaterialTheme.colorScheme.error)
             is Weather.Forecast -> {
                 Text(weather.place)
                 weather.days.forEach { day ->
                     HorizontalDivider()
-                    Heading(formatDate(day.date.toEpochDay()))
-                    Text("От ${day.low} до ${day.high} °C")
-                    day.rain?.let { Text("Вероятность осадков · $it %") }
-                    day.wind?.let { Text("Ветер до $it м/с") }
+                    Heading(LocalContext.current.formatDate(day.date.toEpochDay()))
+                    Text(stringResource(R.string.temperature, day.low, day.high))
+                    day.rain?.let { Text(stringResource(R.string.rain, it)) }
+                    day.wind?.let { Text(stringResource(R.string.wind, it)) }
                 }
-                Text("Данные Open-Meteo", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.weather_source), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (weather != Weather.Loading) {
             OutlinedButton(onClick = request) {
                 Text(when (weather) {
-                    null -> "Прогноз на 3 дня"
-                    is Weather.Error -> "Повторить"
-                    else -> "Обновить прогноз"
+                    null -> stringResource(R.string.forecast)
+                    is Weather.Error -> stringResource(R.string.retry)
+                    else -> stringResource(R.string.refresh_weather)
                 })
             }
         }

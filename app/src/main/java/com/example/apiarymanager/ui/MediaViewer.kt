@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
 import android.media.MediaPlayer
 import android.widget.MediaController
 import android.widget.VideoView
@@ -25,9 +27,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
+@Composable
 internal fun elapsed(ms: Long): String {
     val seconds = ms.coerceAtLeast(0) / 1000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    return stringResource(R.string.elapsed, seconds / 60, seconds % 60)
 }
 
 @Composable
@@ -36,14 +39,16 @@ internal fun MediaList(
     folder: String? = null,
     change: ((List<MediaAttachment>) -> Unit)? = null,
 ) {
-    val files = MediaFiles(LocalContext.current.filesDir)
+    val context = LocalContext.current
+    val files = MediaFiles(context.filesDir)
     var viewing by remember { mutableStateOf<String?>(null) }
     items.forEach { item ->
         key(item.fileName) {
             val file = files.resolve(item, folder)
             val title = when (item.kind) {
-                MediaKind.PHOTO -> item.category ?: "Фотография"
-                else -> "${item.kind.label} · ${elapsed(item.durationMs)}"
+                MediaKind.PHOTO -> PhotoCategory.entries.find { it.stored == item.category }
+                    ?.let { stringResource(it.titleRes) } ?: item.category ?: stringResource(R.string.photo)
+                else -> stringResource(R.string.media_title, stringResource(item.kind.labelRes), elapsed(item.durationMs))
             }
             Card(onClick = { viewing = item.fileName }, modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -53,19 +58,19 @@ internal fun MediaList(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { viewing = item.fileName }) { Text("Открыть") }
+                    TextButton(onClick = { viewing = item.fileName }) { Text(stringResource(R.string.open_attachment)) }
                 }
             }
             if (change != null) {
                 if (item.kind == MediaKind.PHOTO) {
-                    Choice("Категория · $title", photoCategories, { it }) { category ->
-                        change(items.map { if (it == item) item.copy(category = category) else it })
+                    Choice(stringResource(R.string.category_value, title), PhotoCategory.entries, { stringResource(it.titleRes) }) { category ->
+                        change(items.map { if (it == item) item.copy(category = category.stored) else it })
                     }
                 }
                 TextButton(onClick = {
                     if (item.inspectionId == 0L) file.delete()
                     change(items - item)
-                }) { Text("Удалить вложение", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.remove_attachment), color = MaterialTheme.colorScheme.error) }
             }
             if (viewing == item.fileName) Viewer(item, title, file) { viewing = null }
         }
@@ -82,7 +87,7 @@ private fun Picture(file: File, full: Boolean, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val image = bitmap
         if (loading) CircularProgressIndicator()
-        else if (image == null) Text("Фото отсутствует или повреждено")
+        else if (image == null) Text(stringResource(R.string.picture_error))
         else {
             var zoom by remember { mutableFloatStateOf(1f) }
             var x by remember { mutableFloatStateOf(0f) }
@@ -96,7 +101,7 @@ private fun Picture(file: File, full: Boolean, modifier: Modifier) {
                     y = (y + pan.y).coerceIn(-dy, dy)
                 }
             }
-            Image(image.asImageBitmap(), "Фотография осмотра", Modifier.fillMaxSize().then(gestures).graphicsLayer {
+            Image(image.asImageBitmap(), stringResource(R.string.inspection_photo), Modifier.fillMaxSize().then(gestures).graphicsLayer {
                 scaleX = zoom; scaleY = zoom; translationX = x; translationY = y
             })
         }
@@ -110,10 +115,10 @@ private fun Viewer(item: MediaAttachment, title: String, file: File, close: () -
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Heading(title) }
-                    TextButton(onClick = close) { Text("Закрыть") }
+                    TextButton(onClick = close) { Text(stringResource(R.string.close)) }
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    if (!file.isFile) Text("Файл отсутствует")
+                    if (!file.isFile) Text(stringResource(R.string.file_missing))
                     else when (item.kind) {
                         MediaKind.PHOTO -> Picture(file, true, Modifier.fillMaxSize())
                         MediaKind.AUDIO -> AudioPlayer(file)
@@ -132,7 +137,7 @@ private fun Movie(file: File) {
     var error by remember { mutableStateOf(false) }
     var position by remember { mutableIntStateOf(0) }
     if (error) {
-        Text("Не удалось воспроизвести видео")
+        Text(stringResource(R.string.video_error))
         return
     }
     AndroidView(factory = { video }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
@@ -190,17 +195,17 @@ private fun AudioPlayer(file: File) {
     }
     val active = player
     when {
-        error -> Text("Не удалось воспроизвести аудиозаметку")
+        error -> Text(stringResource(R.string.audio_error))
         active == null -> CircularProgressIndicator()
         else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("${elapsed(position.toLong())} / ${elapsed(duration.toLong())}")
+            Text(stringResource(R.string.playback_position, elapsed(position.toLong()), elapsed(duration.toLong())))
             Slider(value = position.toFloat(), onValueChange = { seeking = true; position = it.toInt() },
                 valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                 onValueChangeFinished = { active.seekTo(position); seeking = false })
             Button(onClick = {
                 if (playing) active.pause() else active.start()
                 playing = !playing
-            }) { Text(if (playing) "Пауза" else if (position > 0) "Продолжить" else "Воспроизвести") }
+            }) { Text(if (playing) stringResource(R.string.pause) else if (position > 0) stringResource(R.string.resume) else stringResource(R.string.play)) }
         }
     }
 }

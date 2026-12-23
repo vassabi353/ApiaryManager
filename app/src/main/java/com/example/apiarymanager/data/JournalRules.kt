@@ -1,15 +1,25 @@
 package com.example.apiarymanager.data
 
-internal enum class Work(val title: String, val label: String? = null, val unit: String? = null) {
-    FEED("Подкормка", "Масса корма", "кг"),
-    TREAT("Обработка", "Объём препарата", "мл"),
-    EXTRACT("Откачка", "Масса мёда", "кг"),
-    REPLACE("Замена матки"),
-    MOVE("Кочёвка"),
-    OTHER("Другое");
+import androidx.annotation.StringRes
+import com.example.apiarymanager.R
+
+// Значения stored и unit — ключи уже сохранённых записей Room и файлов версии 1.
+internal enum class Work(
+    val stored: String,
+    @get:StringRes val titleRes: Int,
+    val unit: String? = null,
+    @get:StringRes val labelRes: Int = 0,
+    @get:StringRes val unitRes: Int = 0,
+) {
+    FEED("Подкормка", R.string.work_feed, "кг", R.string.feed_weight, R.string.kg),
+    TREAT("Обработка", R.string.work_treat, "мл", R.string.dose_volume, R.string.ml),
+    EXTRACT("Откачка", R.string.work_extract, "кг", R.string.honey_weight, R.string.kg),
+    REPLACE("Замена матки", R.string.work_replace),
+    MOVE("Кочёвка", R.string.work_move),
+    OTHER("Другое", R.string.other);
 
     companion object {
-        fun find(title: String?) = entries.find { it.title == title }
+        fun find(value: String?) = entries.find { it.stored == value }
     }
 }
 
@@ -17,10 +27,10 @@ internal fun validQuantity(value: String) =
     value.matches(Regex("[0-9]{1,6}([.,][0-9]{1,3})?")) && value.any { it in '1'..'9' }
 
 /** Сохраняет старое значение в описании, если перевести единицы без догадок нельзя. */
-internal fun Event.compatibleFields(): Event {
+internal fun Event.compatibleFields(legacyFormat: String): Event {
     val expected = Work.find(workType)?.unit
     if (quantity == null || expected != null && (unit == null || unit == expected)) return this
-    val detail = "Прежнее количество · $quantity ${unit.orEmpty()}".trim()
+    val detail = legacyFormat.format(java.util.Locale.ROOT, quantity, unit.orEmpty()).trim()
     return copy(notes = listOf(notes, detail).filter { it.isNotBlank() }.joinToString("\n"),
         quantity = null, unit = null)
 }

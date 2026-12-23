@@ -52,7 +52,7 @@ internal class Reminders(private val context: Context) {
     init {
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Работы на пасеке", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL, context.getString(R.string.channel_work), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -171,19 +171,19 @@ internal class Reminders(private val context: Context) {
         }
         if (options.winter && dao.hives().isNotEmpty()) {
             val start = LocalDate.of(year, 9, 1)
-            schedule("winter-$year", "Подготовка к зиме",
-                "Запланируйте осеннюю проверку ульев и запасов корма.",
+            schedule("winter-$year", context.getString(R.string.winter_title),
+                context.getString(R.string.winter_body),
                 start.toEpochDay(), LocalDate.of(year, 12, 1).toEpochDay())
-            schedule("winter-${year + 1}", "Подготовка к зиме",
-                "Запланируйте осеннюю проверку ульев и запасов корма.",
+            schedule("winter-${year + 1}", context.getString(R.string.winter_title),
+                context.getString(R.string.winter_body),
                 start.plusYears(1).toEpochDay(), LocalDate.of(year + 1, 12, 1).toEpochDay())
         }
         if (options.swarm) {
             val peak = LocalDate.of(year, 5, 1).toEpochDay()
             val end = LocalDate.of(year, 8, 1).toEpochDay()
             for (row in dao.swarmRisks(day)) {
-                schedule("swarm-${row.id}-${row.day}", "Признаки роения",
-                    "${row.apiary} · Улей № ${row.number}. Проверьте состояние семьи.",
+                schedule("swarm-${row.id}-${row.day}", context.getString(R.string.swarm_signs),
+                    context.getString(R.string.swarm_body, row.apiary, row.number),
                     maxOf(peak, row.day), minOf(row.day + 14, end))
             }
         }
@@ -199,9 +199,9 @@ internal class Reminders(private val context: Context) {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
     }
 
-    private fun Reminder.description() = "$apiary · Улей № $number"
+    private fun Reminder.description() = context.getString(R.string.reminder_location, apiary, number)
 
-    fun test() = settings().enabled && show("Проверка напоминаний", "Уведомления о работах включены", null)
+    fun test() = settings().enabled && show(context.getString(R.string.test_title), context.getString(R.string.test_body), null)
 
     private fun show(title: String, text: String, tag: String?, id: Int = if (tag == null) TEST else WORK): Boolean {
         if (!allowed()) return false

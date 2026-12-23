@@ -1,12 +1,11 @@
 package com.example.apiarymanager.data
 
+import com.example.apiarymanager.R
 import androidx.room.withTransaction
 import org.json.JSONObject
 import java.util.UUID
 
-internal data class Changes(val added: Int, val updated: Int, val deleted: Int) {
-    fun summary() = "Добавить — $added, изменить — $updated, удалить — $deleted."
-}
+internal data class Changes(val added: Int, val updated: Int, val deleted: Int)
 
 internal data class ImportPreview(
     val changes: Changes,
@@ -27,6 +26,7 @@ private class LocalState(
     val device: String,
     val rows: FileRows,
     saved: List<FileRevision>,
+    legacyFormat: String,
 ) {
     // Даже при каскадном удалении запись остаётся в истории с пустым телом.
     val versions: Versions = buildMap<String, Revision> {
@@ -38,7 +38,7 @@ private class LocalState(
         for ((key, value) in rows.rows) {
             if (key !in this) put(key, Revision(mapOf(device to 1L), value))
         }
-    }.checked()
+    }.checked(legacyFormat)
 
     // Сравниваем версии по устройствам, а не по времени на телефонах.
     fun combine(incoming: Versions, preferFile: Boolean): Pair<Versions, Int> {
@@ -48,7 +48,7 @@ private class LocalState(
             val own = versions[key]
             result[key] = when {
                 own == null || own == other -> other
-                own.stamp == other.stamp -> throw SyncIssue("Разные данные одной версии. Проверьте файл.")
+                own.stamp == other.stamp -> throw SyncIssue(R.string.sync_inconsistent)
                 own.stamp.covers(other.stamp) -> own
                 other.stamp.covers(own.stamp) -> other
                 else -> {
@@ -74,13 +74,13 @@ private class LocalState(
     }
 }
 
-internal class FileSync(private val database: JournalDatabase) {
+internal class FileSync(private val database: JournalDatabase, private val legacyFormat: String) {
     private val dao = database.dao()
 
     private suspend fun local(fallback: String = UUID.randomUUID().toString()): LocalState {
         val device = dao.deviceId() ?: fallback
         val saved = dao.revisions()
-        return LocalState(device, FileRows(database.openHelper.writableDatabase, device, saved), saved)
+        return LocalState(device, FileRows(database.openHelper.writableDatabase, device, saved), saved, legacyFormat)
     }
 
     private suspend fun save(local: LocalState, versions: Versions) {
@@ -105,15 +105,15 @@ internal class FileSync(private val database: JournalDatabase) {
         val local = local()
         val (keep, conflicts) = local.combine(incoming, false)
         val take = if (conflicts == 0) keep else local.combine(incoming, true).first
-        if (conflicts == 0) keep.checked()
+        if (conflicts == 0) keep.checked(legacyFormat)
         ImportPreview(local.changes(keep), conflicts, local.changes(take), local.device, local.versions, incoming)
     }
 
     suspend fun apply(preview: ImportPreview, preferFile: Boolean = false): Changes = database.withTransaction {
         val local = local(preview.device)
         if (local.device != preview.device || local.versions != preview.before)
-            throw SyncIssue("Журнал изменился. Выберите файл повторно.")
-        val merged = local.combine(preview.incoming, preferFile).first.checked()
+            throw SyncIssue(R.string.sync_stale)
+        val merged = local.combine(preview.incoming, preferFile).first.checked(legacyFormat)
         val changes = local.changes(merged)
         local.rows.apply(database.openHelper.writableDatabase, merged.live())
         save(local, merged)

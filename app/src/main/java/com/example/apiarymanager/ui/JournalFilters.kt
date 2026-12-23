@@ -1,10 +1,14 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import android.content.Context
 import androidx.compose.runtime.Composable
 import com.example.apiarymanager.data.*
 
-internal enum class HiveOrder(val title: String) {
-    NUMBER("По номеру"), HONEY("По медопродуктивности"), STRENGTH("По силе семьи")
+internal enum class HiveOrder(@get:StringRes val titleRes: Int) {
+    NUMBER(R.string.order_number), HONEY(R.string.order_honey), STRENGTH(R.string.order_strength)
 }
 
 internal data class HiveStatistics(val hives: List<Hive>, val total: Long, val maximum: Long)
@@ -23,9 +27,9 @@ internal fun Journal.statistics(apiaryId: Long?, order: HiveOrder): HiveStatisti
         selected.maxOfOrNull { totals[it.id] ?: 0L } ?: 0L)
 }
 
-internal const val NO_TYPE = "Без типа"
-internal const val INSPECTION = "Осмотр"
-internal const val HARVEST = "Фактическая откачка"
+internal const val NO_TYPE = "no_type"
+internal const val INSPECTION = "inspection"
+internal const val HARVEST = "actual_harvest"
 
 internal data class CalendarFilters(
     val type: String? = null,
@@ -51,6 +55,27 @@ internal data class CalendarFilters(
 @Composable
 internal fun ApiaryFilter(data: Journal, selected: Long?, change: (Long?) -> Unit) {
     val current = data.apiaryById[selected]
-    Choice(current?.let { "Пасека · ${it.name}" } ?: "Все пасеки",
-        listOf(null) + data.apiaries, { it?.name ?: "Все пасеки" }) { change(it?.id) }
+    Choice(current?.let { stringResource(R.string.apiary_value, it.name) } ?: stringResource(R.string.all_apiaries),
+        listOf(null) + data.apiaries, { it?.name ?: stringResource(R.string.all_apiaries) }) { change(it?.id) }
+}
+
+// У типов ульев, как и у работ, коды в Room и JSON не зависят от языка интерфейса.
+internal enum class HiveType(val stored: String, @get:StringRes val titleRes: Int) {
+    DADAN("Дадан", R.string.hive_dadan), RUTA("Рута", R.string.hive_ruta),
+    LOUNGER("Лежак", R.string.hive_lounger), OTHER("Другой", R.string.hive_other)
+}
+
+internal fun Context.hiveType(stored: String): String =
+    HiveType.entries.find { it.stored == stored }?.let { getString(it.titleRes) } ?: stored
+
+internal fun Context.hiveName(hive: Hive) = getString(R.string.hive_number_title, hive.number)
+
+internal fun Context.hiveLabel(data: Journal, hive: Hive) =
+    getString(R.string.hive_and_apiary, hiveName(hive), data.apiaryById[hive.apiaryId]?.name.orEmpty())
+
+internal fun Context.workLabel(value: String): String = when (value) {
+    NO_TYPE -> getString(R.string.no_type)
+    INSPECTION -> getString(R.string.inspection)
+    HARVEST -> getString(R.string.actual_harvest)
+    else -> Work.find(value)?.let { getString(it.titleRes) } ?: value
 }

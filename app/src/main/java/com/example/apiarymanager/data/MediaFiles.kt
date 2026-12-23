@@ -1,5 +1,7 @@
 package com.example.apiarymanager.data
 
+import com.example.apiarymanager.R
+import androidx.annotation.StringRes
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -14,11 +16,15 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.util.UUID
 
-enum class MediaKind(val label: String, val extension: String) {
-    PHOTO("Фотография", "jpg"), AUDIO("Аудиозаметка", "m4a"), VIDEO("Видео", "mp4")
+enum class MediaKind(@get:StringRes val labelRes: Int, val extension: String) {
+    PHOTO(R.string.photo, "jpg"), AUDIO(R.string.audio, "m4a"), VIDEO(R.string.video, "mp4")
 }
 
-val photoCategories = listOf("Улей", "Матка", "Расплод", "Болезни и вредители", "Другое")
+// В базе остаются исходные коды категорий, включая категории старых фото.
+internal enum class PhotoCategory(val stored: String, @get:StringRes val titleRes: Int) {
+    HIVE("Улей", R.string.hive), QUEEN("Матка", R.string.queen), BROOD("Расплод", R.string.brood),
+    DISEASES("Болезни и вредители", R.string.diseases), OTHER("Другое", R.string.other)
+}
 
 @Entity(
     foreignKeys = [ForeignKey(Inspection::class, ["id"], ["inspectionId"], onDelete = ForeignKey.CASCADE)],
@@ -83,7 +89,7 @@ class MediaFiles(private val root: File) {
         require(file.isFile && file.length() > 0)
         if (kind == MediaKind.PHOTO) {
             requireNotNull(photo(file, 320)).recycle()
-            return MediaAttachment(file.name, 0, kind, photoCategories.last())
+            return MediaAttachment(file.name, 0, kind, PhotoCategory.OTHER.stored)
         }
         val reader = MediaMetadataRetriever()
         try {

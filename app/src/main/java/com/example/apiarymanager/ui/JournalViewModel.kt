@@ -1,5 +1,7 @@
 package com.example.apiarymanager.ui
 
+import com.example.apiarymanager.R
+import androidx.annotation.StringRes
 import android.app.Application
 import android.net.Uri
 import com.example.apiarymanager.data.MediaFiles
@@ -28,8 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
-enum class ThemeMode(val title: String) {
-    System("Как в системе"), Light("Светлая"), Dark("Тёмная")
+enum class ThemeMode(@get:StringRes val titleRes: Int) {
+    System(R.string.theme_system), Light(R.string.theme_light), Dark(R.string.theme_dark)
 }
 
 enum class WriteState { Idle, Saving, Saved, Deleted, Failed }
@@ -44,7 +46,8 @@ internal data class TransferState(
 class JournalViewModel(application: Application) : AndroidViewModel(application) {
     private val database = JournalDatabase.open(application)
     private val media = MediaFiles(application.filesDir)
-    private val repository = JournalRepository(database, media)
+    private val legacyFormat = application.getString(R.string.legacy_quantity)
+    private val repository = JournalRepository(database, legacyFormat, media)
 
     fun discardMedia(folder: String) {
         viewModelScope.launch(Dispatchers.IO) { media.discard(folder) }
@@ -76,13 +79,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         request?.cancel()
         forecast.value = location to Weather.Loading
         request = viewModelScope.launch {
-            val result = try {
-                weatherRepository.forecast(location)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                Weather.Error("Не удалось получить прогноз. Проверьте подключение к интернету.")
-            }
+            val result = weatherRepository.forecast(location)
             forecast.value = location to result
         }
     }
@@ -106,7 +103,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val files = FileSync(database)
+    private val files = FileSync(database, legacyFormat)
     private val transfer = MutableStateFlow(TransferState())
     internal val transferState = transfer.asStateFlow()
 
@@ -119,13 +116,13 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: SyncIssue) {
-                TransferState(message = error.message.orEmpty())
+                TransferState(message = getApplication<Application>().getString(error.reason, *error.details))
             } catch (_: java.io.IOException) {
-                TransferState(message = "Ошибка чтения или записи. Проверьте файл и доступ к нему.")
+                TransferState(message = getApplication<Application>().getString(R.string.file_io_error))
             } catch (_: SecurityException) {
-                TransferState(message = "Нет доступа к файлу. Выберите его ещё раз.")
+                TransferState(message = getApplication<Application>().getString(R.string.file_permission))
             } catch (_: Exception) {
-                TransferState(message = "Операция отменена. Проверьте формат и данные журнала.")
+                TransferState(message = getApplication<Application>().getString(R.string.transfer_error))
             }
         }
     }
@@ -135,18 +132,18 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
         val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
             ?: throw java.io.IOException()
         out.use { it.write(content.toByteArray()) }
-        TransferState(message = "Журнал сохранён в JSON.")
+        TransferState(message = getApplication<Application>().getString(R.string.export_success))
     }
 
     internal fun inspectFile(uri: Uri) = runTransfer {
         val input = getApplication<Application>().contentResolver.openInputStream(uri)
             ?: throw java.io.IOException()
-        val incoming = input.use { JournalFile.read(it) }
+        val incoming = input.use { JournalFile.read(it, legacyFormat) }
         TransferState(preview = files.preview(incoming))
     }
 
     internal fun cancelImport() {
-        if (!transfer.value.busy) transfer.value = TransferState(message = "Импорт отменён.")
+        if (!transfer.value.busy) transfer.value = TransferState(message = getApplication<Application>().getString(R.string.import_cancelled))
     }
 
     internal fun confirmImport(preferFile: Boolean) {
@@ -155,7 +152,7 @@ class JournalViewModel(application: Application) : AndroidViewModel(application)
             val result = files.apply(preview, preferFile)
             media.prune(database)
             refreshReminders()
-            TransferState(message = "Импорт завершён. Добавлено — ${result.added}, изменено — ${result.updated}, удалено — ${result.deleted}.")
+            TransferState(message = getApplication<Application>().getString(R.string.import_success, result.added, result.updated, result.deleted))
         }
     }
 

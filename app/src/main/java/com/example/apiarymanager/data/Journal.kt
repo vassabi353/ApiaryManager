@@ -35,9 +35,7 @@ data class Hive(
     val material: String? = null,
     val condition: String? = null,
     val installed: Long? = null,
-) : Record {
-    val name get() = "Улей № $number"
-}
+) : Record
 
 /** В улье может быть одна текущая семья. История измерений хранится в осмотрах. */
 @Entity(
@@ -135,8 +133,6 @@ data class Journal(
         strengths[hiveId]?.firstOrNull()?.strength ?: familyByHive[hiveId]?.strength
 
     val totals = harvests.groupingBy { it.hiveId }.fold(0L) { total, harvest -> total + harvest.grams }
-
-    fun label(hive: Hive) = "${hive.name} · ${apiaryById[hive.apiaryId]?.name.orEmpty()}"
 }
 
 data class SwarmRisk(val id: Long, val day: Long, val number: String, val apiary: String)

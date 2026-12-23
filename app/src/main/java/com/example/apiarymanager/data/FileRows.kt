@@ -1,5 +1,7 @@
 package com.example.apiarymanager.data
 
+import com.example.apiarymanager.R
+import androidx.annotation.StringRes
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -29,7 +31,7 @@ private fun parent(field: String) = when (field) {
 }
 
 /** Применяем правила к итоговому снимку. Старый файл можно исправить локально до обмена. */
-internal fun Rows.checkedJournal(): Rows {
+internal fun Rows.checkedJournal(legacyFormat: String): Rows {
     validate()
     return mapValues { (key, raw) ->
         val name = table(key)
@@ -42,7 +44,7 @@ internal fun Rows.checkedJournal(): Rows {
 
         when (name) {
             "Apiary" -> if (!validLocation(row.getString(index("location"))))
-                throw SyncIssue("Проверьте координаты пасеки «${text("name")}».")
+                throw SyncIssue(R.string.sync_coordinates, text("name").orEmpty())
             "BeeFamily" -> if (int("queenPresent") != 1) {
                 for (field in listOf("queenCode", "queenColor", "queenMonths")) set(field, null)
             }
@@ -50,15 +52,15 @@ internal fun Rows.checkedJournal(): Rows {
                 val hive = JSONArray(getValue(row.getString(index("hiveId"))))
                 val limit = hive.getInt(tables.getValue("Hive").indexOf("frames"))
                 if (!validFrames(limit, int("brood"), int("honey"), int("pollen")))
-                    throw SyncIssue("Количество рамок в осмотре превышает вместимость улья. Проверьте записи.")
+                    throw SyncIssue(R.string.sync_frames)
             }
             "Event" -> {
                 val title = text("workType")
                 val work = Work.find(title)
-                if (title != null && work == null) throw SyncIssue("Неизвестный тип работы. Проверьте событие.")
+                if (title != null && work == null) throw SyncIssue(R.string.sync_unknown_work)
                 val event = Event(0, 0, "", false, text("notes").orEmpty(), workType = title,
-                    quantity = text("quantity"), unit = text("unit")).compatibleFields().normalized()
-                if (event.notes.length > 2000) throw SyncIssue("Проверьте описание события «${text("title")}».")
+                    quantity = text("quantity"), unit = text("unit")).compatibleFields(legacyFormat).normalized()
+                if (event.notes.length > 2000) throw SyncIssue(R.string.sync_notes, text("title").orEmpty())
                 set("notes", event.notes)
                 set("quantity", event.quantity)
                 set("unit", event.unit)
@@ -83,14 +85,14 @@ private fun Rows.validate() {
             } else when (field) {
                 "apiaryId", "hiveId" -> {
                     require(value is String && table(value) == parent(field))
-                    if (value !in this) throw SyncIssue("Конфликт удаления. У одной из записей удалён улей или пасека.")
+                    if (value !in this) throw SyncIssue(R.string.sync_parent_deleted)
                     if (table(key) == "BeeFamily" && !families.add(value))
-                        throw SyncIssue("Для одного улья созданы две семьи. Согласуйте карточки.")
+                        throw SyncIssue(R.string.sync_duplicate_family)
                 }
                 "number" -> {
                     require(value is String && value.isNotBlank() && value.length <= 16)
                     if (!numbers.add(values.getString(0) to value.lowercase()))
-                        throw SyncIssue("Совпали номера ульев на одной пасеке. Измените номер и повторите.")
+                        throw SyncIssue(R.string.sync_duplicate_hive)
                 }
                 "name", "title", "location", "type" -> require(value is String && value.isNotBlank() && value.length <= 100)
                 "frames" -> require(value is Int && value in 1..999)
@@ -103,7 +105,7 @@ private fun Rows.validate() {
                 "reminderMinutes" -> require(value is Int && value in 0..1439)
                 "grams", "waxGrams" -> require(value is Int && value in (if (field == "grams") 1 else 0)..999999999)
                 "quantity" -> require(value is String && validQuantity(value))
-                "unit" -> require(value == "кг" || value == "мл")
+                "unit" -> require(Work.entries.any { it.unit == value })
                 else -> require(value is String && value.length <= 2000)
             }
         }
@@ -121,7 +123,7 @@ data class FileRevision(
     val body: String?,
 )
 
-internal class SyncIssue(message: String) : Exception(message)
+internal class SyncIssue(@get:StringRes val reason: Int, vararg val details: String) : Exception()
 
 /** Читаем локальные ключи отдельно от переносимых идентификаторов. */
 internal class FileRows(db: SupportSQLiteDatabase, device: String, previous: List<FileRevision>) {

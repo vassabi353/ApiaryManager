@@ -43,7 +43,7 @@ class StatisticsTest {
             assertEquals("Карника", saved.breed)
         }
         for (work in Work.entries) {
-            val event = Event(1, 10, work.title, false, "", workType = work.title, quantity = "1,5").normalized()
+            val event = Event(1, 10, work.stored, false, "", workType = work.stored, quantity = "1,5").normalized()
             assertEquals(work.unit, event.unit)
             assertEquals(if (work.unit == null) null else "1,5", event.quantity)
         }
