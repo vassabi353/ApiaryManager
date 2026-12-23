@@ -15,8 +15,11 @@ local.properties
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.dpapi
 *.pem
 *.key
+key.properties
 keystore.properties
 signing.properties
 secrets.properties
